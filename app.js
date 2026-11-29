@@ -28,6 +28,32 @@ const $ = (s) => document.querySelector(s);
 
 // ------------------------------------------------------------------ transporte
 
+// 28-11 · Pulsar el número de «Necesita tu intervención» enseña exactamente qué lo compone (ref, clase, proyecto, qué), por clases.
+document.addEventListener('click', (e) => {
+  if (e.target?.id !== 'n-need') return;
+  const box = $('#need-desglose');
+  if (!box) return;
+  box.dataset.abierto = box.dataset.abierto ? '' : '1';
+  box.hidden = !box.dataset.abierto || !box.childElementCount;
+  e.target.setAttribute('aria-expanded', box.dataset.abierto ? 'true' : 'false');
+});
+const CLASE_INTERV = { DECISION: 'Decisiones', AUTORIZACION: 'Autorizaciones', ACCION: 'Acciones tuyas', MENSAJE: 'Mensajes por aprobar', BLOQUEO: 'Bloqueos' };
+function pintarDesglose(iv) {
+  const box = $('#need-desglose');
+  if (!box) return;
+  box.hidden = !iv || !iv.total || !box.dataset.abierto;
+  if (!iv) return;
+  box.replaceChildren(...Object.keys(CLASE_INTERV).filter((k) => iv.por[k]).map((k) => {
+    const g = document.createElement('div'); g.className = 'desglose-grupo';
+    const h = document.createElement('h3'); h.textContent = `${CLASE_INTERV[k]} · ${iv.por[k]}`; g.append(h);
+    for (const x of (iv.items || []).filter((i) => i.clase === k)) { // en el móvil sólo llegan los contadores (sin textos)
+      const p = document.createElement('p'); p.className = 'desglose-item';
+      p.textContent = `${x.ref} · ${x.proyecto || '—'} · ${x.texto}`; g.append(p);
+    }
+    return g;
+  }));
+}
+
 function localApi() {
   const call = async (path, opts = {}) => {
     const ui = document.querySelector('meta[name="ceo-ui"]')?.content || '';
@@ -1077,7 +1103,11 @@ function paintList() {
   // Cosas que te esperan (no tarjetas): cada pregunta, cada puesto que te pide algo, las respuestas y los objetivos de negocio.
   const autN = (data.autorizaciones || []).length;
   // T37: una petición tuya que desbloquea varios trabajos es UNA fila y cuenta UNA vez (web/zones.js porAccion).
-  let need = d.kpis.decisiones + d.necesitaSolas.filter((c) => !needsDecision(c)).length + d.peticiones.length + d.tuyasSolas.length + inboxN + negNeed + autN;
+  // 28-11 · corrección estructural 02: el número sale de la FUENTE ÚNICA del PC (src/decisiones.js intervenciones), la misma que cuenta
+  // MAMA; la fórmula de antes queda sólo para una foto antigua que aún no la trae.
+  const iv = data.intervenciones;
+  let need = iv ? iv.total : d.kpis.decisiones + d.necesitaSolas.filter((c) => !needsDecision(c)).length + d.peticiones.length + d.tuyasSolas.length + inboxN + negNeed + autN;
+  pintarDesglose(iv);
   paintAuts();
   repaint($('#atender'), [...d.necesitaSolas.filter((c) => !needsDecision(c)).map(desk), ...d.peticiones.map(grupoCard), ...d.tuyasSolas.map(tuyaCard)]);
   // 53099883: lo ya respondido que el PC aún no ha quitado de los datos no cuenta como «te espera» (está oculto); lo que el PC ya

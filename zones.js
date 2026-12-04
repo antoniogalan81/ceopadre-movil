@@ -194,7 +194,7 @@ export function decisionsText(cards, fecha = new Date()) {
 // robada no basta. El resto de órdenes (aprobar, pausar, mando remoto cerrado…) siguen como siempre. Lista única: la usan
 // el PC (src/sync.js, src/commands.js) y el móvil (web/app.js).
 // También: guardar un procedimiento de automatización (texto que ejecutará Claude) y aprobar envíos a terceros (bandeja).
-export const HIGH_RISK = new Set(['objetivo.iniciar', 'objetivo.anadir', 'trabajo.instruccion', 'pendiente.editar', 'automatizacion.guardar', 'bandeja.aprobar', 'alquiler.msg.aprobar', 'alquiler.msg.enviar', 'alquiler.msg.prueba_propia',
+export const HIGH_RISK = new Set(['confirmacion.aprobar', 'objetivo.iniciar', 'objetivo.anadir', 'trabajo.instruccion', 'pendiente.editar', 'automatizacion.guardar', 'bandeja.aprobar', 'alquiler.msg.aprobar', 'alquiler.msg.enviar', 'alquiler.msg.prueba_propia',
   // Ponen a trabajar a Claude en el PC sin pulsar ▶ (horario, revisión, objetivos de negocio): las mismas garantías.
   'automatizacion.programar', 'proyecto.revisar', 'negocio.crear', 'negocio.aprobar', 'negocio.responder', 'negocio.reanudar',
   // V3.5: también dan trabajo a Claude (instrucción en caliente, necesidad resuelta, reanudar un proyecto) o amplían lo que el
@@ -209,7 +209,9 @@ export const HIGH_RISK = new Set(['objetivo.iniciar', 'objetivo.anadir', 'trabaj
   // V3.10: unificar o cerrar lo pendiente de Antonio (cierra preguntas y entrega respuestas a trabajos).
   'negocio.conciliar',
   // V3.12: responder varias decisiones de una vez (cada una da trabajo al director como negocio.necesidad).
-  'negocio.lote']);
+  'negocio.lote',
+  // 03-12: traspasar o devolver un proyecto entre núcleos (Antonio lo confirma desde el móvil en modo seguro).
+  'nucleo.traspasar', 'nucleo.devolver']);
 // V3.11: qué pasa con cada botón de una NECESIDAD de objetivo (lo que hace negocio.necesidad). La usan el CEO
 // (src/conversacion.js) y la ventana de detalles (web/negocio.js): las dos dicen lo mismo.
 export const EFECTOS_NEC = {

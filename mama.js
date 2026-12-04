@@ -8,6 +8,7 @@ import { mamaMovil } from './mama-movil.js';
 import { tareasUi } from './mama-tareas.js';
 import { describir, leer } from './mama-contexto.js';
 import { seguimientoUi } from './tarjeta.js';
+import { juicioUi } from './mama-juicio.js';
 
 const fecha = (iso) => (iso ? new Date(iso).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const ESTADO = { HECHA: ['Hecha', 'ok'], DENEGADA: ['Denegada', 'bad'], TOPE: ['Tope diario', 'ask'], ERROR: ['Falló', 'bad'], PROPUESTA: ['Propuesta', 'ask'] };
@@ -36,7 +37,7 @@ const interpretacion = (m) => {
     i.fuente?.texto ? h('p', { class: 'muted small' }, `Fuente: ${i.fuente.tipo === 'nota' ? 'nota de tu tarea' : 'tu mensaje'} (${i.fuente.texto})`) : null);
 };
 
-export function mamaUi({ api, toast, show, local, encargosMovil = () => [] }) {
+export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juicio: estadoJuicio = () => null, disp }) {
   let abierta = false, timer = null, sig = '', v = null, enviando = false, canal = null, simulacion = null, ocupado = '';
   let enPanel = false, ctxActual = null; // T-A: panel contextual (misma conversación) y el elemento del que se habla
   // §7.3: conversación abierta (undefined = la última; 'nuevo' = aún sin primer mensaje), búsqueda y mensaje hallado a resaltar.
@@ -49,7 +50,9 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [] }) {
   let movil = null, movilVivo = false;
   const panelTareas = local ? tareasUi({ api, toast }) : null; // nodo único: se recoloca en cada repintado, no se recrea // MAMA en la PWA (web/mama-movil.js): el mismo canal cifrado que FocoGravital APP
 
+  const juicio = juicioUi({ api, toast, local, estado: estadoJuicio, disp }); // T64: C15 y A4, un toque cada uno
   async function load() {
+    juicio.pintar();
     if (!local) { v = null; paint(); return; }
     const [r, c] = await Promise.all([api.cmd('mama.ver', Number.isInteger(hilo) ? { hilo } : {}), api.cmd('mama.canal.ver', {})]);
     if (!r?.ok) { toast(r?.error || 'No se pudo abrir MAMA', 'bad'); return; }

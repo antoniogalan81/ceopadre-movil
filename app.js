@@ -72,81 +72,13 @@ function localApi() {
       return { proyectos: r.data.proyectos, pc: { online: true }, remoto: r.data.remoto, cuenta: r.data.remoto?.cuenta || '', cuotas: r.data.cuotas, remotos, negocio: r.data.negocio, ui: r.data.ui, autorizaciones: r.data.autorizaciones || [], confirmaciones: r.data.confirmaciones || [], motor: r.data.motor, recursos: r.data.recursos || null };
     },
     async details(id) { return (await call(`/api/details?proyecto=${encodeURIComponent(id)}`)).data; },
-    // 02-12 (revisión Codex tarde n.º 1): lo que concede autoridad lo confirma Antonio con Windows Hello. El servidor guarda la orden
-    // y devuelve el reto ligado a ella; aquí sólo se firma ese reto (un gesto) y el servidor ejecuta la orden guardada.
-    async cmd(op, params) {
-      if (op === 'confirmacion.firmar' && !params?.asercion) return confirmarHello(call, { id: params.id }); // tarjeta de «Te necesita»: firma ahora
-      const orden = () => call('/api/cmd', { method: 'POST', body: JSON.stringify({ op, params }) });
-      let r = await orden();
-      if (r?.hello_sin_registrar && await registrarHello(call)) r = await orden();
-      return r?.confirmar ? confirmarHello(call, r.confirmar) : r;
-    },
+    // 04-12: lo que concede autoridad, pedido aquí, queda pendiente y lo aprueba Antonio en el móvil (modo seguro); el servidor
+    // contesta con la solicitud guardada y el aviso, que se enseña como cualquier otra respuesta.
+    async cmd(op, params) { return call('/api/cmd', { method: 'POST', body: JSON.stringify({ op, params }) }); },
     watch(cb) { setInterval(cb, 2500); },
   };
 }
 
-// ------------------------------------------------------------------ Windows Hello (WebAuthn, sólo en el PC)
-const aBytes = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(String(s).length / 4) * 4, '=')), (c) => c.charCodeAt(0));
-const aB64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const firmaCmd = (call, op, params) => call('/api/cmd', { method: 'POST', body: JSON.stringify({ op, params }) });
-// WebAuthn no admite una IP como dominio: la confirmación necesita la página en http://localhost (mismo servidor y puerto).
-async function enLocalhost() {
-  if (location.hostname === 'localhost') return true;
-  const url = `${location.protocol}//localhost:${location.port}${location.pathname}`;
-  if (await ask({ title: 'Confirmar con Windows Hello', ok: 'Abrir en localhost', help: `Windows Hello sólo funciona con CEOPadre abierto en ${url} (el mismo, con otro nombre). Ábrelo ahí, guárdalo como favorito y repite la orden.` })) location.assign(url);
-  return false;
-}
-async function confirmarHello(call, c) {
-  if (!(await enLocalhost())) return { ok: false, error: 'Sin confirmar: abre CEOPadre en localhost; la solicitud sigue pendiente' };
-  // 02-12: la solicitud no caduca; el reto de la firma se pide NUEVO justo ahora, al pulsar (vale una vez y unos minutos).
-  const v = await firmaCmd(call, 'confirmacion.ver', { id: c.id });
-  if (!v.ok) return v;
-  c = v.data;
-  try {
-    const cred = await navigator.credentials.get({ publicKey: { challenge: aBytes(c.reto), rpId: c.rpId, userVerification: 'required', timeout: 120_000,
-      allowCredentials: (c.credenciales || []).map((id) => ({ type: 'public-key', id: aBytes(id), transports: ['internal'] })) } });
-    const x = cred.response;
-    return firmaCmd(call, 'confirmacion.firmar', { id: c.id, asercion: { id: cred.id, clientDataJSON: aB64u(x.clientDataJSON), authenticatorData: aB64u(x.authenticatorData), signature: aB64u(x.signature) } });
-  } catch (e) { return { ok: false, error: `Windows Hello no lo ha confirmado: no se ha hecho nada (${e.message})` }; }
-}
-/** Alta de Windows Hello en este PC. La primera vez exige el código del paso elevado (tools\hello-alta.ps1 como administrador). */
-async function registrarHello(call) {
-  if (!(await enLocalhost())) return false;
-  const v = await ask({ title: 'Registrar Windows Hello en este PC', ok: 'Registrar',
-    help: 'Una sola vez. Las autorizaciones, aprobaciones y traspasos se confirmarán con tu PIN o huella de Windows Hello. Ejecuta como administrador tools\\hello-alta.ps1 de CEOPadre y escribe aquí el código que enseña (caduca en 15 min).',
-    fields: [{ name: 'codigo', label: 'Código de alta', placeholder: 'XXXX-XXXX-XXXX-XXXX' }] });
-  if (!v) return false;
-  const a = await firmaCmd(call, 'hello.reto_alta', {});
-  if (!a.ok) { toast(a.error, 'bad'); return false; }
-  try {
-    const cred = await navigator.credentials.create({ publicKey: { challenge: aBytes(a.data.reto), rp: { id: a.data.rpId, name: 'CEOPadre' },
-      user: { id: aBytes(a.data.usuario.id), name: a.data.usuario.nombre, displayName: 'Antonio' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, attestation: 'none', timeout: 120_000,
-      excludeCredentials: (a.data.excluir || []).map((id) => ({ type: 'public-key', id: aBytes(id) })) } });
-    let r = await firmaCmd(call, 'hello.registrar', { reto: a.data.reto, codigo: v.codigo, credencial: { id: cred.id, clientDataJSON: aB64u(cred.response.clientDataJSON), attestationObject: aB64u(cred.response.attestationObject) } });
-    if (r.confirmar) r = await confirmarHello(call, r.confirmar);
-    toast(r.ok ? r.data.mensaje : r.error, r.ok ? 'ok' : 'bad');
-    return !!r.ok;
-  } catch (e) { toast(`Windows Hello no se ha registrado: ${e.message}`, 'bad'); return false; }
-}
-/** Orden pedida fuera de la página (p. ej. node tools/ceo.mjs remoto.aprobar): http://localhost:PORT/#confirmar=<id>. */
-async function confirmarDesdeEnlace() {
-  const id = /^#confirmar=([\w-]+)$/.exec(location.hash)?.[1];
-  // 02-12: http://localhost:PORT/#registrar-hello abre el alta de Windows Hello (antes sólo salía al dar una orden de autoridad
-  // desde la página, y una orden pedida fuera de ella no podía guardarse sin credencial).
-  const alta = location.hash === '#registrar-hello';
-  if ((!id && !alta) || !LOCAL) return;
-  history.replaceState(null, '', location.pathname);
-  const call = (path, opts) => fetch(path, { ...opts, headers: { 'x-ceo': '1', 'content-type': 'application/json', 'x-ceo-ui': document.querySelector('meta[name="ceo-ui"]')?.content || '' } }).then((r) => r.json());
-  if (alta) { await registrarHello(call); return; }
-  const v = await firmaCmd(call, 'confirmacion.ver', { id });
-  if (!v.ok) return toast(v.error, 'bad');
-  const q = v.data.resumen;
-  if (!(await ask({ title: `Confirmar: ${q.que}`, ok: 'Confirmar con Windows Hello', danger: true,
-    help: `Orden pedida fuera de esta página. Confírmala sólo si la has pedido tú. Detalle: ${JSON.stringify(q.parametros)}${q.contenido ? ` · se aprueba exactamente: ${JSON.stringify(q.contenido)}` : ''} · huella ${q.huella}` }))) return;
-  const r = await confirmarHello(call, v.data);
-  toast(r.ok ? (r.data?.mensaje || 'Hecho') : r.error, r.ok ? 'ok' : 'bad');
-}
 
 async function remoteApi() {
   const { SUPABASE_URL, SUPABASE_ANON } = await import('./config.js');
@@ -2038,8 +1970,7 @@ function ceoUi() {
 const ETAPA_AUT = { SOLICITADA: 'Pendiente de tu aprobación', APROBADA: 'Aprobada · sin usar', UTILIZADA: 'Utilizada', PUBLICADA: 'Publicada · sin verificar', VERIFICADA: 'Publicada y verificada',
   CONSUMIDA: 'Consumida', CADUCADA: 'Caducada', REVOCADA: 'Revocada', RECHAZADA: 'Rechazada', SUSTITUIDA: 'Sustituida por otra' };
 const autBusy = new Set();
-/** Solicitud que espera tu confirmación (02-12: no caduca). PC: Windows Hello, con un reto nuevo al pulsar. Móvil: modo seguro,
- *  salvo traspasar o devolver un proyecto, que sólo se confirman en el PC. */
+/** Solicitud que espera tu aprobación (02-12: no caduca). Se aprueba sólo en el móvil, en modo seguro; en el PC se ve y se cancela. */
 function confCard(c) {
   const que = c.que || c.resumen?.que || 'Solicitud', off = data.pc.online === false;
   const dia = c.creada ? new Date(c.creada).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
@@ -2049,8 +1980,8 @@ function confCard(c) {
     h('small', { class: 'muted' }, `Pedida el ${dia} · sigue pendiente hasta que la resuelvas`),
     detalle && detalle !== '{}' ? h('small', { class: 'muted' }, detalle.slice(0, 300)) : null,
     h('div', { class: 'acts' },
-      !LOCAL && c.solo_pc ? h('small', {}, 'Esto se confirma en el PC con Windows Hello')
-        : h('button', { class: 'btn primary small', type: 'button', disabled: off, onclick: (e) => run(LOCAL ? 'confirmacion.firmar' : 'confirmacion.aprobar', { id: c.id }, 'Hecho', e.currentTarget) }, LOCAL ? 'Confirmar con Windows Hello' : 'Aprobar'),
+      LOCAL ? h('small', {}, 'Se aprueba en el móvil (modo seguro)')
+        : h('button', { class: 'btn primary small', type: 'button', disabled: off, onclick: (e) => run('confirmacion.aprobar', { id: c.id }, 'Hecho', e.currentTarget) }, 'Aprobar'),
       h('button', { class: 'btn ghost-danger small', type: 'button', disabled: off, onclick: (e) => run('confirmacion.cancelar', { id: c.id }, 'Cancelada', e.currentTarget) }, 'Cancelar')));
 }
 function autCard(a, despues = () => {}) {
@@ -2828,7 +2759,6 @@ async function start() {
   acusarAviso();
   void reportarRecibos();
   aplicarRuta(); // enlace directo (?v= · ?proyecto= · ?objetivo= · ?ceo=)
-  void confirmarDesdeEnlace(); // #confirmar=<id>: orden pendiente de Windows Hello pedida fuera de la página
   compartidoHub();
   api.watch(() => void refresh());
   $('#b-sync').onclick = () => void syncAll(true);

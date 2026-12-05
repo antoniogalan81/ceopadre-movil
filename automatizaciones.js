@@ -158,7 +158,6 @@ export function autoUi({ api, ask, toast, show, data, run, viewText, ai, alquile
     const u = a.ultima;
     const running = u && ['EJECUTANDO', 'ESPERANDO_AUTORIZACION', 'PAUSADA'].includes(u.estado) && !u.fin;
     const out = [];
-    if (running && u.detalle) out.push(h('button', { class: 'btn primary small', type: 'button', onclick: (e) => cmd('automatizacion.reanudar', { ejecucion: u.id }, 'Reanudada', e.currentTarget) }, 'REANUDAR'));
     if (running) out.push(h('button', { class: 'btn ghost-danger small', type: 'button', onclick: (e) => cancel(a, u, e.currentTarget) }, 'Cancelar'));
     else {
       out.push(h('button', { class: 'btn primary a-run', type: 'button', disabled: !a.activa || !online(), onclick: (e) => execute(a, false, e.currentTarget) }, '▶ EJECUTAR'));
@@ -223,7 +222,7 @@ export function autoUi({ api, ask, toast, show, data, run, viewText, ai, alquile
     const ver = (txt) => [txt, () => openRuns(a), 'ghost'];
     if (!a.activa) return { label: 'Desactivado', tone: 'idle', accion: ['Activar', (b) => cmd('automatizacion.activar', { id: a.id, activa: true }, 'Activado', b), 'ghost'] };
     if (vivo && (u.estado === 'ESPERANDO_AUTORIZACION' || u.aprobaciones)) return { label: 'Esperando tu autorización', tone: 'ask', accion: ['Resolver', () => (u.aprobaciones ? openInbox() : openRuns(a)), 'primary'] };
-    if (vivo && u.estado === 'PAUSADA') return { label: 'Pausado', tone: 'idle', accion: u.detalle ? ['Continuar', (b) => cmd('automatizacion.reanudar', { ejecucion: u.id }, 'Continúa', b), 'primary'] : ver('Ver actividad') };
+    if (vivo && u.estado === 'PAUSADA') return { label: 'Pausado', tone: 'idle', accion: ver('Ver actividad') };
     if (vivo) return { label: 'Trabajando', tone: 'work', accion: ver('Ver actividad') };
     if (!vivo && u?.aprobaciones) return { label: 'Esperando tu autorización', tone: 'ask', accion: ['Resolver', () => openInbox(), 'primary'] };
     if (u && ['ERROR', 'BLOQUEADA'].includes(u.estado)) return { label: 'Con errores', tone: 'bad', accion: ver('Ver problema') };

@@ -12,10 +12,9 @@
 const CLAVE = 'ceo-retiradas-v1';
 const TTL = { EN_VUELO: 20_000, ENVIADA: 24 * 3_600_000, CONFIRMADA: 3 * 60_000 };
 // Órdenes que contestan algo pendiente (las demás —pausar, instrucciones a un trabajo en marcha…— no retiran nada).
-export const RESPONDE = new Set(['decision.resolver', 'decision.alternativa', 'decision.responder', 'decision.contestar', 'decision.posponer',
-  'espera.hecho', 'espera.resolver', 'negocio.necesidad', 'negocio.responder', 'negocio.lote', 'autorizacion.aprobar', 'bandeja.resolver',
-  'trabajo.aprobar', 'trabajo.rechazar']);
-export const responde = (op, params) => RESPONDE.has(op) || (op === 'negocio.posponer' && Number(params?.dias) > 0);
+export const RESPONDE = new Set(['decision.responder', 'decision.contestar', 'decision.posponer', 'canon.aprobar', 'canon.rechazar',
+  'espera.hecho', 'espera.resolver', 'negocio.lote', 'autorizacion.aprobar', 'bandeja.resolver', 'trabajo.aprobar', 'trabajo.rechazar']);
+export const responde = (op) => RESPONDE.has(op);
 // Tipos que sólo existen mientras están pendientes: se ocultan en cualquier sitio. Los demás (un trabajo, una espera) siguen
 // existiendo tras responder y pasan a otra sección: sólo se ocultan en la zona donde se respondieron.
 const SOLO_PENDIENTE = new Set(['decision', 'autorizacion', 'borrador', 'mensaje']);

@@ -196,20 +196,18 @@ export function decisionsText(cards, fecha = new Date()) {
 // También: guardar un procedimiento de automatización (texto que ejecutará Claude) y aprobar envíos a terceros (bandeja).
 export const HIGH_RISK = new Set(['confirmacion.aprobar', 'objetivo.iniciar', 'objetivo.anadir', 'trabajo.instruccion', 'pendiente.editar', 'automatizacion.guardar', 'bandeja.aprobar', 'alquiler.msg.aprobar', 'alquiler.msg.enviar', 'alquiler.msg.prueba_propia',
   // Ponen a trabajar a Claude en el PC sin pulsar ▶ (horario, revisión, objetivos de negocio): las mismas garantías.
-  'automatizacion.programar', 'proyecto.revisar', 'negocio.crear', 'negocio.aprobar', 'negocio.responder', 'negocio.reanudar',
-  // V3.5: también dan trabajo a Claude (instrucción en caliente, necesidad resuelta, reanudar un proyecto) o amplían lo que el
-  // CEO puede hacer solo (autorización delimitada).
-  'negocio.instruccion', 'negocio.necesidad', 'proyecto.reanudar', 'autorizacion.crear', 'autorizacion.aprobar',
+  'automatizacion.programar', 'proyecto.revisar', 'negocio.crear', 'negocio.aprobar', 'negocio.reanudar',
+  // V3.5: también dan trabajo a Claude (instrucción en caliente, reanudar un proyecto) o amplían lo que el CEO puede hacer
+  // solo (autorización delimitada).
+  'negocio.instruccion', 'proyecto.reanudar', 'autorizacion.crear', 'autorizacion.aprobar',
   // V3.6: aplicar un cambio pedido en la conversación con el CEO (da trabajo a Claude).
   'ceo.aplicar',
-  // V3.7: elegir la alternativa del CEO en una decisión (da trabajo nuevo a Claude). Aprobar/rechazar siguen como en la tarjeta.
-  'decision.alternativa',
   // 13-11: contestar una decisión con texto (por orden a su CEO) reactiva al trabajo que la esperaba.
   'decision.contestar',
-  // V3.10: unificar o cerrar lo pendiente de Antonio (cierra preguntas y entrega respuestas a trabajos).
-  'negocio.conciliar',
-  // V3.12: responder varias decisiones de una vez (cada una da trabajo al director como negocio.necesidad).
+  // V3.12: responder varias decisiones de una vez (cada una da trabajo al director).
   'negocio.lote',
+  // 05-12: aprobar un cambio protegido del mapa (acto de autoridad: sólo Antonio, en el móvil en modo seguro).
+  'canon.aprobar',
   // 03-12: traspasar o devolver un proyecto entre núcleos (Antonio lo confirma desde el móvil en modo seguro).
   'nucleo.traspasar', 'nucleo.devolver']);
 // V3.11: qué pasa con cada botón de una NECESIDAD de objetivo (lo que hace negocio.necesidad). La usan el CEO
@@ -224,9 +222,8 @@ export const EFECTOS_NEC = {
   DECISION: { boton: 'Responder', si_apruebo: null, si_rechazo: 'No decides eso: el director replanifica sin ello.' },
   MENSAJES: { boton: 'Revisar e incluir', si_apruebo: 'Los contactos marcados pasan a «Sólo lectura» en Mensajes: desde ese momento se lee su historia. No se envía nada.', si_rechazo: 'No se incluye a nadie y no se lee nada suyo.' },
 };
-/** V3.11: potente por la orden o por lo que decide: aprobar/rechazar una NECESIDAD de un objetivo desde la conversación o la
- *  tarjeta (decision.resolver con ref necesidad:…) da trabajo al director igual que negocio.necesidad. */
-export const esPotente = (op, params) => HIGH_RISK.has(op) || (op === 'decision.resolver' && /^necesidad:/.test(String(params?.ref || '')));
+// Las órdenes del núcleo 1.0 retiradas (src/commands.js RETIRADAS, src/negocio.js) ya no están aquí: responden «retirada».
+export const esPotente = (op) => HIGH_RISK.has(op);
 export const REAUTH_MS = 30 * 60_000;
 /** Hora (ms) de la última vez que esta sesión se abrió CON CONTRASEÑA, leída del token (amr). 0 si no consta. */
 export function passwordAt(accessToken) {

@@ -694,20 +694,6 @@ const actions = {
     const r = await compose({ title: `Enviar instrucción ahora · ${c.nombre}`, ok: 'Enviar ahora', anadir: true, trabajo: c.trabajo, para });
     if (r && !(await run('objetivo.anadir', { trabajo: c.trabajo, texto: r.texto }, 'Instrucción guardada', b))) draft = r.texto;
   },
-  // AÑADIR TAREA AL OBJETIVO: amplía la hoja de ruta del objetivo de negocio (no se ejecuta en ese instante).
-  async tarea(c, b) {
-    if (!c.meta_id) { toast('Este trabajo no pertenece a un objetivo con hoja de ruta: usa «Enviar instrucción ahora»', 'bad'); return; }
-    const v = await api.cmd('negocio.ver', { id: c.meta_id });
-    if (!v?.ok) { toast(v?.error || 'No se pudo leer el objetivo', 'bad'); return; }
-    const fases = v.data.hoja?.fases || [];
-    const r = await ask({ title: `Añadir tarea al objetivo · ${cleanGoal(v.data.titulo || '')}`.slice(0, 120), ok: 'Añadir tarea',
-      help: 'Amplía el trabajo pendiente del objetivo: queda en su hoja de ruta, con tu autoría, y el director la planifica. No se ejecuta en este instante (para eso, «Enviar instrucción ahora»).',
-      fields: [{ name: 'texto', label: 'Qué hay que hacer', type: 'textarea' },
-        ...(fases.length ? [{ name: 'fase', label: 'Fase', type: 'choice', value: fases.at(-1).id, options: fases.map((f) => ({ value: f.id, label: `${f.id} · ${f.nombre}`.slice(0, 90) })) }] : []),
-        { name: 'primera', type: 'checkbox', label: 'Que sea la siguiente tarea (prioritaria)' }] });
-    if (!r) return;
-    await run('negocio.hoja', { id: c.meta_id, op: 'añadir', texto: r.texto, fase: r.fase || undefined, primera: r.primera === true }, 'Tarea añadida', b);
-  },
   ceo: (c) => openCeo(`trabajo:${c.trabajo}`, ['ERROR', 'BLOQUEADO'].includes(c.estado) ? { pregunta: '¿Qué ha fallado y qué recomiendas?' } : { pregunta: '¿Qué está haciendo ahora, por qué y qué falta para terminar?' }),
   // Escribir (instrucción o prompt directo) sobre el objetivo actual. Con algo en marcha queda como pendiente.
   async instruct(c, b) {
@@ -720,16 +706,14 @@ const actions = {
   // ✓ en una autorización de GASTO (regla 0 €) sigue pidiendo un SÍ explícito: es dinero.
   async approve(c, b) {
     if (esGasto(c) && !(await ask({ title: '¿Autorizas este gasto?', help: c.recomendacion || c.propuesta, ok: 'SÍ, AUTORIZO ESTE GASTO', danger: true }))) return;
-    await (c.version ? run('decision.resolver', { proyecto: c.id, ref: c.ref, version: c.version, accion: 'APROBAR' }, 'Aprobado', b) : run('trabajo.aprobar', { trabajo: c.trabajo }, 'Aprobado', b));
+    await run('trabajo.aprobar', { trabajo: c.trabajo }, 'Aprobado', b);
   },
   // 20-11: contestar con texto la decisión que pide confirmar un hecho (mismo decision.contestar que «Consultar» y MAMA).
   async responder(c, b) {
     const r = await ask({ title: 'Tu respuesta', help: c.propuesta, ok: 'Enviar', fields: [{ name: 't', label: 'Respuesta', type: 'textarea' }] });
     if (r?.t?.trim()) await run('decision.contestar', { proyecto: c.id, ref: c.ref, version: c.version, texto: r.t.trim() }, 'Respondida', b);
   },
-  reject: (c, b) => (c.version ? run('decision.resolver', { proyecto: c.id, ref: c.ref, version: c.version, accion: 'RECHAZAR' }, 'Rechazado', b) : run('trabajo.rechazar', { trabajo: c.trabajo }, 'Rechazado', b)),
-  // ↺ La alternativa del CEO para ESTA versión de la decisión (el PC ejecuta el texto que guardó, no el de la pantalla).
-  alternativa: (c, b) => run('decision.alternativa', { proyecto: c.id, ref: c.ref, version: c.version }, 'Alternativa en marcha', b),
+  reject: (c, b) => run('trabajo.rechazar', { trabajo: c.trabajo }, 'Rechazado', b),
   // ? PREGUNTAR A CODEX: sólo una recomendación (llega a la tarjeta en segundos). No aprueba ni rechaza nada.
   consult: (c, ref) => openCeo(`decision:${c.id}:${ref}`, { pregunta: '¿Qué recomiendas y por qué?' }),
   // Objetivo nuevo = sesión de Claude nueva y CEO AUTO por defecto.
@@ -737,7 +721,7 @@ const actions = {
     // Un objetivo nuevo es para un encargo INDEPENDIENTE: si ya hay uno vivo en el proyecto, se avisa (no se impide).
     const vivo = c.trabajo && !['LIBRE', 'TERMINADO', 'CANCELADO'].includes(c.estado);
     if (vivo && !(await ask({ title: `${c.nombre} ya tiene un objetivo en marcha`, ok: 'Sí, es un encargo independiente',
-      help: `Ahora: «${cleanGoal(c.objetivo || '').slice(0, 160)}». Si lo que quieres es corregir, priorizar o ampliar ese trabajo, cierra esto y usa «Enviar instrucción ahora» o «Añadir tarea al objetivo»: un objetivo nuevo empieza otra conversación y va a la cola.`, fields: [] }))) return;
+      help: `Ahora: «${cleanGoal(c.objetivo || '').slice(0, 160)}». Si lo que quieres es corregir, priorizar o ampliar ese trabajo, cierra esto y usa «Enviar instrucción ahora»: un objetivo nuevo empieza otra conversación y va a la cola.`, fields: [] }))) return;
     const r = await compose({ title: `Nuevo objetivo · ${c.nombre}`, modo: 'AUTO', sesiones: false, ok: 'Iniciar', trabajo: c.trabajo });
     if (r && !(await run('objetivo.iniciar', { proyecto: c.id, texto: r.texto, tipo: r.tipo, modo: r.modo }, 'Objetivo iniciado', b))) draft = r.texto;
   },
@@ -755,8 +739,8 @@ function botones(c) {
   const e = c.estado;
   const info = I('info', `Detalles de ${c.nombre}`, 'details');
   const instr = I('message', 'Mensaje para la próxima ronda o prompt directo', 'instruct');
-  // Las cotidianas, visibles: enviar una orden ya, consultar al CEO y (si tiene hoja de ruta) añadir una tarea.
-  const add = [I('send', 'Enviar instrucción ahora', 'add', 'accent'), I('ask', 'Consultar', 'ceo'), c.meta_id ? I('task', 'Añadir tarea al objetivo', 'tarea') : null];
+  // Las cotidianas, visibles: enviar una orden ya y consultar al CEO.
+  const add = [I('send', 'Enviar instrucción ahora', 'add', 'accent'), I('ask', 'Consultar', 'ceo')];
   const stop = I('stop', 'Cancelar objetivo', 'cancel', 'danger');
   // LISTO: Claude entregó y espera. CONTINUAR = primer pendiente o (AUTO) que el CEO retome; en MANUAL sin nada, escribir.
   if (e === 'LISTO') return [c.modo !== 'MANUAL' || c.pendientes || c.anadidos ? T(c.modo === 'MANUAL' ? 'ENVIAR SIGUIENTE' : 'CONTINUAR', 'resume') : null,
@@ -789,33 +773,16 @@ const decisionLines = (x) => {
   return [line('QUÉ NECESITA', x.propuesta), rec ? line('EL CEO RECOMIENDA', rec) : null,
     alts.length ? h('ul', { class: 'alts' }, alts.map((a) => { const m = /^([A-Z])\s*[—:–-]\s*(.*)$/.exec(a); return h('li', {}, m ? [h('b', {}, m[1]), ' ', m[2]] : a); })) : null];
 };
-/** TRABAJO POSTERIOR FUERA DE CEOPADRE: lo que se espera de Antonio puede estar superado. Sólo avisa (con datos) y deja
- *  conciliar: nunca da la pregunta por respondida ni el objetivo por terminado (src/commands.js trabajo.conciliar). */
-function superadaBox(c) {
-  const s = c.superada;
-  if (!s) return null;
-  const donde = (s.carpetas || []).map((x) => `${x.nombre} (${x.n})`).join(' · ');
-  return h('div', { class: 'superada', role: 'note' },
-    h('p', { class: 'ln' }, h('b', {}, 'TRABAJO POSTERIOR FUERA DE CEOPADRE'),
-      ` ${s.archivos}${s.parcial ? '+' : ''} archivo${s.archivos === 1 ? '' : 's'} cambiado${s.archivos === 1 ? '' : 's'} después de esto (último ${when(s.ultimo)})${donde ? `: ${donde}` : ''}. Puede estar superado; no se ha dado por respondido ni autorizado.`),
-    s.muestra?.length ? h('details', { class: 'prop-more', 'data-k': `sup-${c.trabajo}` }, h('summary', {}, 'Qué cambió'), h('ul', { class: 'a-pend' }, s.muestra.map((x) => h('li', { class: 'mono' }, x)))) : null,
-    h('div', { class: 'row' },
-      h('button', { class: 'btn primary small', type: 'button', title: 'El CEO hace que Claude relea el estado real y, si sigue haciendo falta, te vuelve a preguntar con datos nuevos',
-        onclick: (e) => run('trabajo.conciliar', { trabajo: c.trabajo }, 'Enviado', e.currentTarget) }, 'REVISAR CON LO NUEVO'),
-      h('button', { class: 'btn ghost small', type: 'button', title: 'Lo que se te pide sigue vigente: deja de avisar hasta que haya cambios nuevos',
-        onclick: (e) => run('trabajo.vigente', { trabajo: c.trabajo }, 'Anotado', e.currentTarget) }, 'Sigue vigente')));
-}
 /** La decisión del objetivo (ESPERANDO_DECISION): qué cambia, recomendación de Codex si la hay y ✓ ✕ ?. Igual en todas partes. */
 // Qué pasa con cada botón, dicho antes de pulsarlo (lo que hace de verdad el motor: trabajo.aprobar / trabajo.rechazar).
 const conseq = (c) => (esGasto(c) ? null : h('p', { class: 'ln conseq' }, h('b', {}, 'SI APRUEBAS'), ' el CEO sigue con lo propuesto. ',
   h('b', {}, 'SI RECHAZAS'), ' busca otra vía sin ese cambio o termina explicando por qué no se puede.'));
-const jobDecision = (c) => (c.estado === 'ESPERANDO_DECISION' ? h('div', { class: 'decision', ...marca({ tipo: 'decision', id: c.ref || `trabajo:${c.trabajo}`, proyecto: c.id, version: c.version, titulo: c.propuesta }) }, superadaBox(c), // 53099883: marca = se retira al pulsar
+const jobDecision = (c) => (c.estado === 'ESPERANDO_DECISION' ? h('div', { class: 'decision', ...marca({ tipo: 'decision', id: c.ref || `trabajo:${c.trabajo}`, proyecto: c.id, version: c.version, titulo: c.propuesta }) }, // 53099883: marca = se retira al pulsar
   ...(explica(c.consejo, 'trabajo') && !esGasto(c) ? [explica(c.consejo, 'trabajo'), h('details', { class: 'prop-more tecnico' }, h('summary', {}, 'Detalle técnico'), ...decisionLines(c))]
     : [...decisionLines(c), advice(c.consejo), conseq(c)]),
   // 20-11: si pide confirmar un hecho, «Aprobar» no lo confirma: el botón principal abre la respuesta (llega como su respuesta).
   decideRow({ yes: (e) => (c.abierta ? actions.responder(c, e.currentTarget) : actions.approve(c, e.currentTarget)), no: (e) => actions.reject(c, e.currentTarget),
-    ask: c.ref ? (e) => actions.consult(c, c.ref, e.currentTarget) : null,
-    alt: c.consejo?.alternativa && c.version ? (e) => actions.alternativa(c, e.currentTarget) : null, altLabel: c.consejo?.alternativa?.etiqueta, rec: c.consejo?.veredicto,
+    ask: c.ref ? (e) => actions.consult(c, c.ref, e.currentTarget) : null, rec: c.consejo?.veredicto,
     yesLabel: esGasto(c) ? 'Sí, autorizo este gasto' : c.abierta ? 'Responder' : c.consejo?.aprobar || 'Aprobar la propuesta', noLabel: esGasto(c) ? 'No autorizo este gasto' : c.consejo?.rechazar || 'Rechazar la propuesta' }),
   // Un trabajo esperando no se pospone (seguiría parado igual): lo independiente ya sigue en otros trabajos.
   comunes({ copy: (b) => copiarConsulta(`decision:${c.id}:${c.ref}`, b), detalles: () => detallesDecision(c.nombre, c, 'trabajo'), instruir: (b) => actions.instruct(c, b) })) : null);
@@ -913,7 +880,7 @@ function desk(c) {
     c.detalle && ['BLOQUEADO', 'ERROR', 'SIN_ACTIVIDAD'].includes(c.estado) ? h('p', { class: 'note' }, c.detalle) : null,
     c.pendientes ? h('p', { class: 'ln muted' }, h('b', {}, 'PENDIENTES'), ` ${c.pendientes}`) : null,
     c.anadidos ? ordenLinea(c) : null,
-    decision || superadaBox(c),
+    decision,
     canonDecisionLine(c),
     h('div', { class: 'actions' }, buttonsFor(c))), () => actions.details(c), c.nombre);
 }
@@ -963,7 +930,6 @@ function waitCard(x) {
       h('button', { class: 'btn primary small', type: 'button', onclick: (ev) => actions.add(cj, ev.currentTarget) }, 'Enviar instrucción ahora'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => openCeo(e?.id ? `espera:${e.id}` : `trabajo:${x.trabajo}`, { pregunta: '¿Por qué está esperando exactamente, qué hará después y qué pasaría si lo reactivo?' }) }, 'Consultar'),
       e?.id ? h('button', { class: 'btn ghost small', type: 'button', title: 'Repite ya su comprobación; si se cumple, el trabajo continúa solo', onclick: (ev) => run('espera.comprobar', { id: e.id }, 'Comprobado', ev.currentTarget) }, 'Comprobar ahora') : null,
-      c.meta_id && x.trabajo === c.trabajo ? h('button', { class: 'btn ghost small', type: 'button', onclick: (ev) => actions.tarea(c, ev.currentTarget) }, 'Añadir tarea') : null,
       h('button', { class: 'link', type: 'button', onclick: () => actions.details(c) }, 'Ver detalles'))), () => actions.details(c), c.nombre);
 }
 
@@ -1277,7 +1243,6 @@ function goalNeeds(g) {
       h('div', { class: 'row' }, h('button', { class: 'btn primary small', type: 'button', onclick: () => nui?.openOne(g.id) }, 'Abrir el plan para aprobarlo'))) : null,
     pregunta ? h('div', { class: 'need-card compacta', 'data-ref': `objetivo:${g.id}`, ...marca({ tipo: 'decision', id: `objetivo:${g.id}`, objetivo: g.id, version: retirada.huella(g.pregunta), titulo: g.pregunta }) }, h('p', { class: 'need-t' }, h('b', {}, 'Te pregunta el director'), ` — ${g.pregunta}`),
       h('div', { class: 'row' },
-        h('button', { class: 'btn primary small', type: 'button', disabled: off, onclick: (e) => goalAnswer(g, e.currentTarget) }, 'Responder'),
         g.categoria === 'CUOTA' || g.categoria === 'DIRECTOR' ? h('button', { class: 'btn ghost small', type: 'button', disabled: off, onclick: (e) => run('negocio.reanudar', { id: g.id }, 'Reanudado', e.currentTarget).then(() => { goals.at = 0; paintGoals(); }) }, 'Reanudar') : null)) : null,
     nui ? pend.map((x) => nui.intervencion(g, x)) : null,
     deTrabajo ? h('p', { class: 'muted small' }, 'Lo que espera de ti un trabajo de este objetivo está en su tarjeta, aquí debajo.') : null,
@@ -1285,17 +1250,6 @@ function goalNeeds(g) {
       h('ul', { class: 'mlist' }, hechas.map((x) => nui?.respondida(g, x)))) : null,
     h('div', { class: 'row' }, h('button', { class: 'link', type: 'button', onclick: () => nui?.openOne(g.id) }, 'Ver el objetivo completo (opcional)')));
 }
-const goalBusy = new Set();
-async function goalAnswer(g, b) {
-  if (goalBusy.has(g.id)) return;
-  goalBusy.add(g.id);
-  try {
-    // ask() conserva lo escrito si el PC no confirma (sin red, error): al volver a pulsar «Responder» reaparece.
-    const r = await ask({ title: `Responder · ${g.titulo}`, help: g.pregunta, ok: 'Enviar', fields: [{ name: 'respuesta', label: 'Tu respuesta', type: 'textarea' }] });
-    if (r?.respuesta && await run('negocio.responder', { id: g.id, respuesta: r.respuesta }, 'Respuesta enviada', b)) { goals.at = 0; paintGoals(); }
-  } finally { goalBusy.delete(g.id); }
-}
-
 // PRÓXIMOS TRABAJOS: sólo lo programado (fecha, hora y para qué) o preparado para empezar. Las esperas tienen su sección.
 function paintNext(d) {
   const items = d.proximos.slice(0, 6);
@@ -1399,10 +1353,6 @@ function paintRecursos() {
       ' ', h('button', { class: 'btn ghost small', type: 'button', disabled: sinPc, 'aria-label': `Cambiar equipo y motor de ${t.nombre}: ${t.titulo}`, onclick: (ev) => recTrabajo(t, r, ev.currentTarget) }, 'Cambiar'),
       h('small', { class: 'muted' }, `${t.titulo} — ${t.motivo}`)))) : null,
     fold('rec-det', 'Detalle: cuentas, proyectos y envío',
-      (r.reparto || []).length ? h('ul', { class: 'side-list rec-reparto', 'aria-label': 'Reparto propuesto' }, r.reparto.map((x) => h('li', { class: 'rec-perfil' },
-        h('b', {}, x.nombre), ` → ${x.propuesto}${x.actual === x.propuesto ? ' (aplicado)' : ` (ahora: ${x.actual})`}${x.confirmar ? ' · por confirmar' : ''} `,
-        x.actual === x.propuesto ? null : h('button', { class: 'btn ghost small', type: 'button', disabled: sinPc, onclick: (ev) => run('proyecto.equipo', { proyecto: x.proyecto, equipo: x.propuesto }, 'Asignado', ev.currentTarget) }, 'Aplicar'),
-        h('small', { class: 'muted' }, x.motivo)))) : null,
       h('p', { class: 'muted small' }, r.envio ? `Envío de rondas a otros equipos: activado (${[...r.equipos.filter((e) => e.transporte === 'cable').map((e) => `${e.id} por el cable`), r.canal === 'NINGUNO' ? '' : `canal ${r.canal === 'SIMULADO' ? 'SIMULADO de pruebas' : 'conectado'}`].filter(Boolean).join(' · ') || 'canal no conectado'}).`
         : 'Envío de rondas a otros equipos: desactivado. Todo se ejecuta en este PC aunque un proyecto tenga otro equipo asignado.'),
       h('ul', { class: 'side-list rec-perfiles' }, r.perfiles.map((p) => h('li', { class: 'rec-perfil' },
@@ -1456,23 +1406,24 @@ function paintConditions() {
 
 // DECISIONES PENDIENTES (vista global): las preguntas que sólo contesta Antonio, agrupadas por proyecto. Sin IA: salen
 // tal cual del canon de cada tarjeta. RESPONDER guarda la respuesta como decisión del canon; POSPONER la aparca 7 días.
-/** ✓ ✕ ↺ de un cambio protegido del mapa: con la versión vista (si cambió, el PC no ejecuta nada). */
-const decideCanon = (pid) => (id, que, b, x = null) => (que === 'alternativa' ? run('decision.alternativa', { proyecto: pid, ref: `propuesta:${id}`, version: x?.version }, 'Alternativa en marcha', b)
-  : x?.version ? run('decision.resolver', { proyecto: pid, ref: `propuesta:${id}`, version: x.version, accion: que === 'aprobar' ? 'APROBAR' : 'RECHAZAR' }, que === 'aprobar' ? 'Aprobado' : 'Rechazado', b)
-    : run(`canon.${que}`, { proyecto: pid, id }, que === 'aprobar' ? 'Aprobado' : 'Rechazado', b));
+/** ✓ ✕ de un cambio protegido del mapa, con la versión vista (si cambió, el PC no ejecuta nada). Aprobar es un acto de
+ *  autoridad: pedido en el PC queda pendiente y se aprueba en el móvil en modo seguro (src/confirmacion.js). */
+const decideCanon = (pid) => (id, que, b, x = null) => run(`canon.${que}`, { proyecto: pid, id, version: x?.version }, que === 'aprobar' ? 'Aprobado' : 'Rechazado', b);
 function decisionHandlers(p) {
-  return {
-    alternativa: (d, b) => run('decision.alternativa', { proyecto: p.id, ref: d.ref, version: d.version }, 'Respondida', b),
+  const hs = {
+    // ↺ La alternativa del CEO es una respuesta: se abre escrita para enviarla tal cual o cambiarla.
+    alternativa: (d, b) => hs.answer(d, b, d.consejo?.alternativa?.texto),
     copy: (ref, b) => copiarConsulta(`decision:${p.id}:${ref}`, b),
-    async answer(d, b) {
+    async answer(d, b, texto = null) {
       const r = await ask({ title: `Decidir · ${p.nombre}`, help: d.pregunta, ok: 'Guardar decisión',
         // 13-11: se precarga la RESPUESTA OPERATIVA que el CEO preparó para quien espera, nunca su análisis para ti.
-        fields: [{ name: 'respuesta', label: 'Tu decisión', type: 'textarea', value: d.consejo?.responder?.texto || '', placeholder: 'Escribe la respuesta tal como quieres que la sigan Codex y Claude' }] });
+        fields: [{ name: 'respuesta', label: 'Tu decisión', type: 'textarea', value: texto || d.consejo?.responder?.texto || '', placeholder: 'Escribe la respuesta tal como quieres que la sigan Codex y Claude' }] });
       if (r?.respuesta) await run('decision.responder', { proyecto: p.id, id: d.id, respuesta: r.respuesta }, 'Respuesta enviada', b);
     },
     postpone: (d, b) => run('decision.posponer', { proyecto: p.id, id: d.id, dias: 7 }, 'Pospuesta 7 días', b),
     consult: (ref, b) => actions.consult(p, ref, b),
   };
+  return hs;
 }
 // ⧉ Todas las decisiones que de verdad esperan a Antonio, en texto compacto para pegarlas en ChatGPT.
 async function copyDecisions(b) {
@@ -1492,7 +1443,7 @@ function paintDecisions() {
   box.hidden = !n;
   // El número también en la pestaña/app: se ve sin abrir CEOPadre.
   document.title = n ? `(${n}) CEOPadre` : 'CEOPadre';
-  const sig = JSON.stringify(withDec.map((p) => [p.id, p.nombre, p.estado, p.trabajo, p.propuesta, p.recomendacion, p.consejo, p.propuestas, p.decisiones, p.superada, p.objetivo, p._logo]));
+  const sig = JSON.stringify(withDec.map((p) => [p.id, p.nombre, p.estado, p.trabajo, p.propuesta, p.recomendacion, p.consejo, p.propuestas, p.decisiones, p.objetivo, p._logo]));
   if (sig === decSig) return;
   decSig = sig;
   if (!n) { box.replaceChildren(); return; }
@@ -1698,16 +1649,18 @@ const ACC = { APROBAR: 'Aprobar la propuesta', RECHAZAR: 'Rechazar la propuesta'
 // trabajo no queda oculta tras la marca.
 const retirarCeo = (d) => [...new Set([ceo.ref, d?.ref].filter((x) => x && x !== 'general'))]
   .map((id) => retirada.retirar({ tipo: 'decision', id, version: id === d?.ref ? d?.version : null }));
-/** Decidir desde la conversación (barra de la decisión o un mensaje del CEO): con la versión que se ve. */
-async function decidirCeo(accion, b, mensaje = null, version = null) {
+/** Decidir desde la conversación con la versión que se ve: el botón de un mensaje del CEO lo aplica el PC (ceo.aplicar); la
+ *  barra aprueba o rechaza un cambio protegido del mapa (canon.*) o contesta una pregunta con la alternativa del CEO. */
+async function decidirCeo(accion, b, mensaje = null) {
   const d = ceo.conv?.decision;
   if (!d) return;
   if (accion === 'APROBAR' && d.gasto && !(await ask({ title: '¿Autorizas este gasto?', help: d.recomendacion || d.propuesta, ok: 'SÍ, AUTORIZO ESTE GASTO', danger: true }))) return;
-  const op = accion === 'ALTERNATIVA' ? 'decision.alternativa' : 'decision.resolver';
-  const etiqueta = accion === 'APROBAR' ? d.aprobar : accion === 'RECHAZAR' ? d.rechazar : d.alternativa?.etiqueta;
+  const [op, params] = mensaje ? ['ceo.aplicar', { mensaje }]
+    : accion === 'ALTERNATIVA' ? ['decision.contestar', { proyecto: d.proyecto, ref: d.ref, version: d.version, texto: d.alternativa?.texto, por_ceo: true, literal: 'confirmada con el botón' }]
+      : [accion === 'APROBAR' ? 'canon.aprobar' : 'canon.rechazar', { proyecto: d.proyecto, id: d.ref.slice(d.ref.indexOf(':') + 1), version: d.version }];
   if (b) b.disabled = true;
   const rets = retirarCeo(d);
-  const r = await api.cmd(op, { proyecto: d.proyecto, ref: d.ref, version: version || d.version, accion, etiqueta, ...(mensaje ? { mensaje } : {}) },
+  const r = await api.cmd(op, params,
     { alGuardar: () => rets.forEach((x) => retirada.resolver(x, 'ENVIADA')) }).catch((e) => ({ ok: false, error: e.message }));
   for (const x of rets) retirada.resolver(x, r?.ok ? 'CONFIRMADA' : r?.pendiente ? 'ENVIADA' : 'FALLIDA');
   if (b) b.disabled = false;
@@ -1751,7 +1704,7 @@ const copiarBtn = (ref) => h('button', { class: 'link copiar', type: 'button', t
 function ceoDecision(c) {
   const d = c.decision;
   if (!d) return null; // resuelta o cambiada: lo dice ya la cabecera de la conversación
-  const altB = d.alternativa ? { alt: (e) => decidirCeo('ALTERNATIVA', e.currentTarget), altLabel: d.tipo === 'pregunta' ? `Responder: ${d.alternativa.etiqueta}` : d.alternativa.etiqueta } : {};
+  const altB = d.alternativa && d.tipo === 'pregunta' ? { alt: (e) => decidirCeo('ALTERNATIVA', e.currentTarget), altLabel: d.tipo === 'pregunta' ? `Responder: ${d.alternativa.etiqueta}` : d.alternativa.etiqueta } : {};
   const recTxt = d.recomienda === 'APROBAR' ? d.aprobar || ACC.APROBAR : d.recomienda === 'RECHAZAR' ? d.rechazar || ACC.RECHAZAR : d.recomienda === 'ALTERNATIVA' ? d.alternativa?.etiqueta : null;
   const k = { estado: d.preparando ? 'PENDIENTE' : d.explicacion ? 'OK' : null, explicacion: d.explicacion, veredicto: d.recomienda, motivo: d.motivo, riesgo: d.riesgo,
     aprobar: d.aprobar, rechazar: d.rechazar, alternativa: d.alternativa, respuesta: null };
@@ -1764,11 +1717,12 @@ function ceoDecision(c) {
       d.riesgo ? h('p', { class: 'ln bad small' }, h('b', {}, 'RIESGO '), d.riesgo) : null,
       ex, h('p', { class: 'ln small efecto' }, h('b', {}, 'QUÉ HACE CEOPADRE '), EFECTO[d.tipo] || '')],
     d.explicacion ? h('details', { class: 'prop-more tecnico' }, h('summary', {}, 'Detalle técnico'), h('p', { class: 'small' }, d.propuesta)) : null,
-    decideRow({ yes: d.tipo === 'pregunta' ? null : d.abierta ? (e) => otraCeo(d, e.currentTarget, true) : (e) => decidirCeo('APROBAR', e.currentTarget),
-      no: d.tipo === 'pregunta' ? null : (e) => decidirCeo('RECHAZAR', e.currentTarget),
+    // 05-12: sin motor 1.0, desde aquí sólo se decide un cambio protegido del mapa (✓ ✕) o se contesta (pregunta, trabajo abierto).
+    decideRow({ yes: d.tipo === 'propuesta' ? (e) => decidirCeo('APROBAR', e.currentTarget) : d.tipo === 'trabajo' && d.abierta ? (e) => otraCeo(d, e.currentTarget, true) : null,
+      no: d.tipo === 'propuesta' ? (e) => decidirCeo('RECHAZAR', e.currentTarget) : null,
       yesLabel: d.gasto ? 'Sí, autorizo este gasto' : d.abierta ? (String(d.responder?.texto || d.recomendacion || '').trim() ? 'Aceptar' : d.boton) : d.aprobar || d.boton || ACC.APROBAR, noLabel: d.gasto ? 'No autorizo este gasto' : d.rechazar || (d.tipo === 'necesidad' ? 'No lo voy a hacer' : ACC.RECHAZAR), rec: d.recomienda, ...altB }),
     // V3.11: también desde aquí, sin salir de la conversación: otra instrucción y posponer (sólo donde tienen sentido).
-    comunes({ instruir: d.tipo === 'propuesta' ? null : (b) => otraCeo(d, b), posponer: d.tipo === 'necesidad' || d.tipo === 'pregunta' ? (b) => posponerCeo(d, b) : null }));
+    comunes({ instruir: d.tipo === 'propuesta' || d.tipo === 'necesidad' ? null : (b) => otraCeo(d, b), posponer: d.tipo === 'pregunta' ? (b) => posponerCeo(d, b) : null }));
 }
 /** «Dar otra instrucción» (o responder una pregunta abierta) desde la conversación: la orden de siempre de cada clase. */
 async function otraCeo(d, b, responder = false) {
@@ -1777,14 +1731,12 @@ async function otraCeo(d, b, responder = false) {
     fields: [{ name: 't', label: responder || d.tipo === 'pregunta' ? 'Respuesta' : 'Qué quieres que se haga', type: 'textarea', value: responder || d.tipo === 'pregunta' ? String(d.responder?.texto || d.recomendacion || '').trim() : '' }] });
   if (!r?.t) return;
   const id = d.ref.slice(d.ref.indexOf(':') + 1);
-  const [op, params] = d.tipo === 'necesidad' ? ['negocio.necesidad', responder ? { id: d.necesidad, respuesta: r.t } : { id: d.necesidad, instruccion: r.t }]
-    : d.tipo === 'pregunta' ? ['decision.responder', { proyecto: d.proyecto, id, respuesta: r.t }]
+  const [op, params] = d.tipo === 'pregunta' ? ['decision.responder', { proyecto: d.proyecto, id, respuesta: r.t }]
       : ['trabajo.instruccion', { trabajo: id, texto: r.t, tipo: 'INSTRUCCION' }];
   if (await run(op, params, 'Enviado', b, op === 'trabajo.instruccion' ? [] : retirarCeo(d))) await resueltoCeo({ fase: 'REGISTRADA', mensaje: responder ? 'Respuesta registrada: el director sigue con ella.' : 'Instrucción registrada en lugar de la propuesta.' });
 }
 async function posponerCeo(d, b) {
-  const ok = d.tipo === 'necesidad' ? await run('negocio.posponer', { id: d.necesidad, dias: 7 }, 'Pospuesta 7 días', b, retirarCeo(d))
-    : await run('decision.posponer', { proyecto: d.proyecto, id: d.ref.slice(d.ref.indexOf(':') + 1), dias: 7 }, 'Pospuesta 7 días', b, retirarCeo(d));
+  const ok = await run('decision.posponer', { proyecto: d.proyecto, id: d.ref.slice(d.ref.indexOf(':') + 1), dias: 7 }, 'Pospuesta 7 días', b, retirarCeo(d));
   if (ok) await resueltoCeo({ fase: 'REGISTRADA', mensaje: 'Pospuesta 7 días: sigue pendiente, sin avisos; lo demás continúa.' });
 }
 function ceoMsg(m, aplicados) {
@@ -1821,7 +1773,7 @@ function cambioBox(m, d, aplicados) {
       : aplicados.descartados?.has(m.id) ? h('p', { class: 'small muted' }, 'Descartada por ti: no se ejecutó')
       : vieja ? h('p', { class: 'small muted' }, cur ? 'Propuesto para una versión anterior de la decisión: vuelve a preguntar.' : 'La decisión ya no está pendiente.')
         : h('button', { class: 'btn primary small', type: 'button', onclick: async (e) => {
-          if (decide) { await decidirCeo(k, e.currentTarget, m.id, d.version); return; }
+          if (decide) { await decidirCeo(k, e.currentTarget, m.id); return; }
           await run('ceo.aplicar', { mensaje: m.id, muestra: muestraDe(d) }, 'Enviado', e.currentTarget); void refreshCeo(); // también si se rechaza: enseña lo vigente
         } }, k === 'ALTERNATIVA' ? `Elegir: ${d.cambio.resumen || 'la alternativa'}` : k === 'APROBAR' ? (cur?.aprobar || ACC.APROBAR) : k === 'RECHAZAR' ? (cur?.rechazar || ACC.RECHAZAR) : 'Aplicar'),
     // Modificar / descartar (no en las decisiones: ésas tienen sus propios botones de aprobar y rechazar).
@@ -2428,10 +2380,9 @@ function direccionPanel(c, d) {
           const b = e2.currentTarget;
           if (await ask({ title: `¿Pausar todo ${c.nombre}?`, help: 'Nada nuevo empezará en este proyecto (ni objetivos, ni horarios, ni objetivos de negocio) y lo que esté trabajando se detiene en un punto seguro. «Continuar el proyecto» lo retoma donde se quedó.', ok: 'Pausar el proyecto' })) await run('proyecto.pausar', { proyecto: c.id }, 'Proyecto en pausa', b);
         } }, '⏸ Pausar el proyecto'),
-      c.conciliacion?.etapa === 'DETECTADO' ? h('button', { class: 'btn ghost small', type: 'button', onclick: (e2) => run('proyecto.conciliar', { proyecto: c.id }, 'Conciliando', e2.currentTarget) }, 'Conciliar ahora') : null,
       vivo ? h('button', { class: 'btn ghost small', type: 'button', onclick: (e2) => actions.instruct(c, e2.currentTarget) }, 'Dar una instrucción') : null,
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => openCeo(`proyecto:${c.id}`) }, '💬 Consultar'),
-      m ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => { $('#map-title').textContent = `Mapa · ${c.nombre}`; paintMap(d.mapa, (id, que, b) => run(`canon.${que}`, { proyecto: c.id, id }, 'Hecho', b), (ref, b) => actions.consult(c, ref, b)); $('#map').showModal(); } }, 'Ver mapa completo') : null));
+      m ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => { $('#map-title').textContent = `Mapa · ${c.nombre}`; paintMap(d.mapa, decideCanon(c.id), (ref, b) => actions.consult(c, ref, b)); $('#map').showModal(); } }, 'Ver mapa completo') : null));
 }
 
 // Diagnóstico del objetivo (plegado): por qué está como está, sin abrir logs.
@@ -2488,8 +2439,6 @@ function writePanel(c, d) {
   return h('section', { class: 'panel write' },
     canAdd ? h('button', { class: 'write-btn add', type: 'button', onclick: (e) => actions.add(c, e.currentTarget) },
       h('b', {}, 'Enviar instrucción ahora…'), h('small', { class: 'muted' }, 'Una orden para este trabajo: le llega al ejecutor en cuanto pueda atenderla, sin crear otro objetivo')) : null,
-    canAdd && c.meta_id ? h('button', { class: 'write-btn', type: 'button', onclick: (e) => actions.tarea(c, e.currentTarget) },
-      h('b', {}, 'Añadir tarea al objetivo…'), h('small', { class: 'muted' }, 'Amplía su hoja de ruta; se planifica, no se ejecuta en este instante')) : null,
     h('button', { class: 'write-btn', type: 'button', onclick: open }, hasJob ? 'Mensaje para la próxima ronda o prompt directo…' : 'Escribir un objetivo nuevo…'),
     adds.length ? [h('p', { class: 'lbl' }, `Instrucciones enviadas (${adds.length})`),
       h('ol', { class: 'pend' }, adds.map((a) => h('li', {},

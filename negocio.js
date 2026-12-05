@@ -83,19 +83,6 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
   function back() { if (mode === 'one') { mode = 'list'; viewing = null; paint(true); return; } mode = null; clearInterval(timer); show('p-list'); }
   // onChange: Dirección también repinta sus intervenciones (T37: se resuelven allí sin abrir el objetivo).
   const after = async (ok) => { if (ok) { onChange(); if (mode) await load(); } return ok; };
-  // T37 · UNA ORDEN POR DECISIÓN A LA VEZ: mientras una acción de esa tarjeta va al PC, sus demás botones quedan inactivos
-  // (doble clic, «Aprobar» y luego «Rechazar»). El PC además rechaza la segunda (la necesidad ya no está PENDIENTE).
-  const enVuelo = new Set();
-  const una = (ref, fn) => async (x) => {
-    const b = x?.currentTarget || x;
-    if (enVuelo.has(ref)) return;
-    enVuelo.add(ref);
-    const card = b?.closest?.('.need-card');
-    const bs = card ? [...card.querySelectorAll('button')].filter((y) => !y.disabled) : [];
-    for (const y of bs) y.disabled = true;
-    card?.setAttribute('aria-busy', 'true');
-    try { await fn(b); } finally { enVuelo.delete(ref); for (const y of bs) y.disabled = false; card?.removeAttribute('aria-busy'); }
-  };
   const B = (txt, on, cls = 'ghost', extra = {}) => h('button', { class: `btn ${cls} small`, type: 'button', onclick: (e) => on(e.currentTarget), ...extra }, txt);
 
   // ------------------------------------------------------------ crear / editar (una sola ventana sencilla)
@@ -225,44 +212,15 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
     const aparcadas = todas.filter((n) => n.pospuesta);
     if (!todas.length) return null;
     return h('section', { class: 'panel need-panel' }, h('h4', {}, xs.length ? `Necesito tu intervención (${xs.length})` : 'Necesito tu intervención'),
-      xs.length > 1 ? h('div', { class: 'lote-bar' }, B(`Responder en bloque (${xs.length})`, (b) => enBloque(o, xs, b)),
-        h('small', { class: 'muted' }, 'Una sola acción; cada respuesta queda registrada por separado.')) : null,
       xs.length ? xs.map((n) => needCard(o, n)) : h('p', { class: 'muted small' }, 'Nada urgente: sólo lo que pospusiste.'),
       aparcadas.length ? h('details', { class: 'prop-more', 'data-k': `pospuestas-${o.id}` }, h('summary', {}, `Pospuestas (${aparcadas.length})`),
         aparcadas.map((n) => h('article', { class: 'need-card pospuesta' }, h('p', { class: 'need-t' }, h('b', {}, TIPO_NEC[n.tipo] || 'Necesito'), ` — ${n.que}`),
-          h('p', { class: 'muted small' }, `Pospuesta hasta el ${fecha(n.pospuesta_hasta)}. El objetivo sigue con lo demás.`),
-          h('div', { class: 'a-acts' }, B('Traerla ahora', (b) => after(cmd('negocio.posponer', { id: n.id, dias: 0 }, 'Vuelve a estar a la vista', b))))))) : null);
-  }
-  // V3.12 · RESPONDER EN BLOQUE: aprobar lo compatible de una vez, rechazar o contestar cada una, o una instrucción global.
-  // Lo que exige aprobación individual (gasto, precio, contrato, credenciales, irreversible) no se ofrece para aprobar aquí.
-  async function enBloque(o, xs, btn) {
-    const fields = [];
-    for (const n of xs) {
-      const individual = !!n.individual || ['CONEXION', 'KPI'].includes(n.tipo);
-      const aprobable = !individual && (!n.abierta || !!n.recomendacion || ['CAPACIDAD', 'AUTOMATIZACION'].includes(n.tipo));
-      fields.push({ name: `a${n.id}`, type: 'choice', required: false, label: `#${n.id} · ${n.que}${n.recomendacion ? ` — Recomiendo: ${n.recomendacion}` : ''}${individual ? ' (exige tu decisión individual)' : ''}`,
-        options: [...(aprobable ? [{ value: 'APROBAR', label: n.recomendacion ? 'Aprobar lo recomendado' : 'Aprobar' }] : []),
-          { value: 'RESPONDER', label: 'Responder con mi texto' }, ...(individual ? [] : [{ value: 'GLOBAL', label: 'Aplicar la instrucción global' }]),
-          { value: 'RECHAZAR', label: 'Rechazar' }, { value: 'POSPONER', label: 'Posponer 7 días' }] });
-      fields.push({ name: `t${n.id}`, type: 'textarea', required: false, label: `Tu respuesta a #${n.id} (si eliges «Responder»)` });
-    }
-    fields.push({ name: 'global', type: 'textarea', required: false, label: 'Instrucción global (para las marcadas «Aplicar la instrucción global»)' });
-    const r = await ask({ title: `Responder ${xs.length} decisiones de «${o.titulo}»`, help: 'Cada decisión se registra por separado, con su respuesta. Lo que no marques sigue pendiente.', ok: 'Enviar', fields });
-    if (!r) return;
-    const items = xs.filter((n) => r[`a${n.id}`]).map((n) => ({ id: n.id, accion: r[`a${n.id}`], texto: r[`t${n.id}`] || '' }));
-    if (!items.length) { toast('No has marcado ninguna', 'bad'); return; }
-    await after(cmd('negocio.lote', { items, global: r.global || '' }, 'Respuestas registradas', btn));
+          h('p', { class: 'muted small' }, `Pospuesta hasta el ${fecha(n.pospuesta_hasta)}. El objetivo sigue con lo demás.`)))) : null);
   }
   function needCard(o, n, compacto = false) {
     const c = n.consejo || null;
     const k = c ? { ...c, aprobar: n.abierta ? (EFECTOS_NEC[n.tipo] || {}).boton : c.acciones?.aprobar, rechazar: c.acciones?.rechazar, alternativa: c.acciones?.alternativa || null } : null;
-    const ef = EFECTOS_NEC[n.tipo] || {};
     const ex = k && explica(k, 'necesidad');
-    // CONEXION = actuación PROTEGIDA: se abre explícitamente su panel (en el PC); nunca se marca hecha desde aquí sin comprobarla.
-    const si = n.tipo === 'CONEXION' ? () => window.dispatchEvent(new CustomEvent('ceo:conexiones', { detail: { servicio: n.conexion } }))
-      : n.tipo === 'MENSAJES' ? (b) => incluirNec(n, b)
-      : n.abierta || n.tipo === 'ACCION' ? (b) => resolverNec(o, n, b)
-        : (b) => after(cmd('negocio.necesidad', { id: n.id, respuesta: 'Aprobada' }, ef.boton || 'Aprobado', b));
     const contexto = ex || h('dl', { class: 'wait-dl' },
         n.recomendacion ? [h('dt', {}, 'Recomiendo'), h('dd', {}, n.recomendacion)] : null,
         n.si_aceptas ? [h('dt', {}, 'Si aceptas'), h('dd', {}, n.si_aceptas)] : null,
@@ -275,7 +233,7 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
     // riesgos plegados en la misma tarjeta (sin salir de Dirección).
     const porque = n.motivo_nivel || n.por_que;
     const recom = k?.veredicto ? advice(k) : n.recomendacion ? h('p', { class: 'advice v-ans' }, h('b', {}, 'EL CEO RECOMIENDA'), ` · ${n.recomendacion}`) : null;
-    return h('article', { class: `need-card${compacto ? ' compacta' : ''}`, 'data-ref': n.ref, ...marca({ tipo: 'decision', id: n.ref, proyecto: n.proyecto, objetivo: n.objetivo, version: n.version, titulo: n.que, acciones: ['decision.resolver'] }) },
+    return h('article', { class: `need-card${compacto ? ' compacta' : ''}`, 'data-ref': n.ref, ...marca({ tipo: 'decision', id: n.ref, proyecto: n.proyecto, objetivo: n.objetivo, version: n.version, titulo: n.que }) },
       h('p', { class: 'need-t' }, h('b', {}, TIPO_NEC[n.tipo] || 'Necesito'), ` — ${n.que}`),
       n.tipo === 'MENSAJES' ? listaMensajes(n) : null,
       compacto ? [
@@ -283,11 +241,9 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
         recom,
         h('details', { class: 'prop-more need-ctx', 'data-k': `ctx-${n.ref}` }, h('summary', {}, 'Contexto, consecuencias y riesgos'), contexto, ex ? null : advice(k)),
       ] : [n.motivo_nivel ? h('p', { class: 'need-nivel' }, `Por qué te lo pregunto: ${n.motivo_nivel}${n.origen ? ` · lo pide: ${n.origen}` : ''}`) : null, contexto, ex ? null : advice(k)],
-      decideRow({ yes: una(n.ref, (b) => si(b)), yesLabel: n.tipo === 'CONEXION' ? `Conectar ${n.conexion || 'la cuenta'}` : n.abierta ? (propuestaDe(n) ? 'Aceptar recomendación' : ef.boton) : k?.aprobar || ef.boton || 'Aprobar',
-        no: una(n.ref, (b) => descartarNec(o, n, b)), noLabel: k?.rechazar || 'No lo voy a hacer',
-        alt: k?.alternativa ? una(n.ref, (b) => after(cmd('decision.alternativa', { proyecto: n.proyecto, ref: `necesidad:${n.id}`, version: n.version }, 'Alternativa registrada', b))) : null,
-        altLabel: k?.alternativa?.etiqueta, rec: k?.veredicto, ask: () => ceoAbrir(n.ref) }),
-      comunes({ copy: (b) => copiarRef(n.ref, b), detalles: () => detallesNec(o, n, k), instruir: n.abierta ? null : una(n.ref, (b) => instruirNec(o, n, b)), posponer: una(n.ref, (b) => after(cmd('negocio.posponer', { id: n.id, dias: 7 }, 'Pospuesta 7 días', b))) }));
+      // 05-12: sin núcleo 1.0 nadie recibe la respuesta a una petición de un objetivo de 1.0: se consulta, no se decide aquí.
+      decideRow({ rec: k?.veredicto, ask: () => ceoAbrir(n.ref) }),
+      comunes({ copy: (b) => copiarRef(n.ref, b), detalles: () => detallesNec(o, n, k) }));
   }
   // T37 · RESPONDIDA HACE POCO: qué contestaste y su estado REAL (en cola · recibida · ejecutada), sin abrir el objetivo.
   const ENTREGA = { EN_COLA: ['En cola', 'wait'], RECIBIDA: ['Recibida', 'work'], EJECUTADA: ['Ejecutada', 'ok'] };
@@ -309,19 +265,6 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
       ['RIESGO', [k?.riesgo, d.seguridad].filter(Boolean).join('\n')], ['PEDIDA', fecha(n.created_at)]];
     viewText(`Detalles · ${TIPO_NEC[n.tipo] || 'petición'}`, filas.filter(([, v]) => v && String(v).trim()).map(([t, v]) => `${t}\n${v}`).join('\n\n'));
   }
-  async function instruirNec(o, n, btn) {
-    const r = await ask({ title: 'Otra instrucción en lugar de la propuesta', help: n.que, ok: 'Enviar', fields: [{ name: 't', label: 'Qué quieres que se haga', type: 'textarea' }] });
-    if (r?.t) await after(cmd('negocio.necesidad', { id: n.id, instruccion: r.t }, 'Instrucción registrada', btn));
-  }
-  // 20-11 · RESOLVER CON LA RECOMENDACIÓN: si el CEO ya preparó la respuesta (la operativa del asesor o su recomendación), el
-  // cuadro la trae ESCRITA: «Enviar» la manda tal cual (una sola confirmación) y se puede editar antes. Nada se envía solo.
-  const propuestaDe = (n) => (n.tipo === 'ACCION' ? '' : String(n.consejo?.acciones?.responder?.texto || n.recomendacion || '').trim());
-  async function resolverNec(o, n, btn) {
-    const propuesta = propuestaDe(n);
-    const help = [propuesta ? `EL CEO RECOMIENDA: ${n.recomendacion || propuesta}\nYa está escrita abajo: si estás de acuerdo, pulsa «Enviar»; si no, cámbiala.` : '', n.como || ''].filter(Boolean).join('\n\n');
-    const r = await ask({ title: n.que, help, ok: 'Enviar', fields: [{ name: 'respuesta', label: n.tipo === 'ACCION' ? 'Qué has hecho (opcional)' : 'Tu respuesta', type: 'textarea', required: n.tipo !== 'ACCION', value: propuesta }] });
-    if (r) await after(cmd('negocio.necesidad', { id: n.id, respuesta: r.respuesta || 'Hecho' }, 'Recibido: el CEO continúa', btn));
-  }
   // T28 · inclusión en bloque en Mensajes: cada contacto con su motivo y fuente a la vista; al aprobar se puede desmarcar cualquiera.
   const etiquetaMsg = (c) => `[${c.nivel === 'BORRADORES' ? 'BORRADORES' : 'SÓLO LECTURA'}] ${c.nombre || c.id} · ${c.id.split(':')[0]} — ${c.motivo} (fuente: ${c.fuente})`;
   function listaMensajes(n) {
@@ -330,32 +273,15 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
       d.excluidos?.length ? h('details', { class: 'prop-more', 'data-k': `excl-${n.ref}` }, h('summary', {}, `No propuestos (${d.excluidos.length})`),
         h('ul', { class: 'small muted' }, d.excluidos.map((x) => h('li', {}, `${x.quien}: ${x.motivo}`)))) : null);
   }
-  async function incluirNec(n, btn) {
-    const cs = n.detalle?.contactos || [];
-    // Servidor anterior a T28 (sin `detalle`): la lista está en «Cómo»; aprobar espera a que CEOPadre cargue la versión nueva.
-    if (!cs.length) { toast('Para aprobar esta propuesta CEOPadre tiene que cargar su versión nueva (reinicio seguro pendiente). Nada se ha incluido.', 'bad'); return; }
-    const r = await ask({ title: 'Incluir en Mensajes', help: 'Desmarca los que no quieras. Hasta ahora no se ha leído ningún mensaje suyo: sólo al aprobar se lee su historia. No se envía nada.',
-      ok: 'Aprobar los marcados', fields: cs.map((c, i) => ({ name: `c${i}`, type: 'checkbox', value: true, label: etiquetaMsg(c) })) });
-    if (!r) return;
-    const quitar = cs.filter((c, i) => !r[`c${i}`]).map((c) => c.id);
-    if (quitar.length === cs.length) { toast('No has marcado ninguno: usa «No lo voy a hacer» para rechazar', 'bad'); return; }
-    await after(cmd('negocio.necesidad', { id: n.id, quitar }, 'Incluidos en Mensajes', btn));
-  }
-  async function descartarNec(o, n, btn) {
-    const r = await ask({ title: `¿Descartar «${n.que}»?`, help: 'El CEO replanifica sin ello.', ok: 'Descartar', fields: [{ name: 'motivo', label: 'Motivo (opcional)', required: false }] });
-    if (r) await after(cmd('negocio.necesidad', { id: n.id, descartar: true, respuesta: r.motivo }, 'Descartada', btn));
-  }
   function needBox(o) {
     if (o.estado === 'ESPERANDO_APROBACION') return h('div', { class: 'decision' }, h('p', { class: 'ln' }, h('b', {}, 'TU APROBACIÓN'), ' Este objetivo se creó pidiendo revisar el plan: revísalo y apruébalo.'),
       h('div', { class: 'row' }, B('REVISAR EL PLAN', () => openOne(o.id), 'primary')));
     if (o.estado === 'ESPERANDO_ANTONIO' && o.categoria === 'CUOTA') return h('div', { class: 'decision' }, h('p', { class: 'ln' }, h('b', {}, 'ESPERANDO CUOTA'), ` ${o.pregunta || ''}`),
       h('div', { class: 'row' }, B('REANUDAR ya', (b) => after(cmd('negocio.reanudar', { id: o.id }, 'Reanudado', b)))));
     if (o.estado === 'ESPERANDO_ANTONIO' || o.estado === 'BLOQUEADA') return h('div', { class: 'decision' }, h('p', { class: 'ln' }, h('b', {}, o.estado === 'BLOQUEADA' ? 'BLOQUEADO' : 'TE NECESITA'), ` ${o.pregunta || o.evaluacion || ''}`),
-      h('div', { class: 'row' }, o.estado === 'ESPERANDO_ANTONIO' ? B('RESPONDER', (b) => responder(o, b), 'primary') : null,
-        o.categoria === 'CIERRE' ? B('Sí, darlo por alcanzado', (b) => cerrar(o, b)) : null,
+      h('div', { class: 'row' },
         B('REANUDAR', (b) => after(cmd('negocio.reanudar', { id: o.id }, 'Reanudado', b))),
         B('💬 Consultar', () => ceoAbrir(`meta:${o.id}`, `${o.estado === 'BLOQUEADA' ? 'Está bloqueado' : 'Me preguntas'}: «${corto(o.pregunta || o.evaluacion || '', 300)}». ¿Qué recomiendas, por qué, qué alternativas hay y qué pasa con cada una?`))),
-      // RESPONDER ya es «dar otra instrucción»; posponer no tiene sentido: el objetivo entero está esperando esto.
       comunes({ copy: (b) => copiarRef(`meta:${o.id}`, b) }));
     return null;
   }
@@ -364,11 +290,8 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
     const closed = CLOSED.includes(o.estado);
     // EXTERNO: lo ejecuta otra sesión; aquí no hay director que reciba instrucciones ni pausas (no se ofrece lo que no actúa).
     if (o.seleccion?.modo === 'EXTERNO') return h('div', { class: 'a-acts obj-acts' },
-      !closed ? B('✓ Dar por cumplido y cerrar', (b) => aceptarRes(o, b), 'ghost', { title: 'Das el objetivo por cumplido: se cierra y no vuelve a pedirte nada' }) : null,
       B('💬 Consultar', () => window.dispatchEvent(new CustomEvent('ceo:abrir', { detail: { ref: `meta:${o.id}` } }))));
     return h('div', { class: 'a-acts obj-acts' },
-      // Visible (no escondido en «Más»): cerrar un objetivo cumplido es una decisión habitual de Antonio.
-      ['EN_SEGUIMIENTO', 'ACTIVA', 'ESPERANDO_ANTONIO', 'PAUSADA', 'BLOQUEADA'].includes(o.estado) && !o.trabajos?.en_curso ? B('✓ Dar por cumplido y cerrar', (b) => aceptarRes(o, b), o.estado === 'EN_SEGUIMIENTO' ? 'primary' : 'ghost', { title: 'Das el objetivo por cumplido: se cierra, deja de trabajar y no vuelve a pedirte nada' }) : null,
       !closed ? B('Nueva instrucción', (b) => instruir(o, b), o.estado === 'EN_SEGUIMIENTO' ? 'ghost' : 'primary') : null,
       o.estado === 'PAUSADA' ? B('▶ Continuar', (b) => after(cmd('negocio.reanudar', { id: o.id }, 'Continúa', b)), 'primary')
         : !closed && o.estado !== 'BLOQUEADA' ? B('⏸ Pausar', (b) => after(cmd('negocio.pausar', { id: o.id }, 'Objetivo en pausa', b)), 'ghost', { title: 'Pausa TODO el objetivo: no empieza nada nuevo y lo que está en marcha se detiene sin perder lo hecho' }) : null,
@@ -376,7 +299,6 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
       h('details', { class: 'a-more' }, h('summary', { class: 'btn ghost small' }, 'Más'), h('div', { class: 'a-menu' },
         !closed ? B('Modificar el objetivo o los proyectos', (b) => editarObjetivo(o, b)) : null,
         ['ACTIVA', 'ESPERANDO_ANTONIO', 'PAUSADA', 'EN_SEGUIMIENTO'].includes(o.estado) ? B('Medir ahora', (b) => after(cmd('negocio.medir', { id: o.id }, 'Medido', b))) : null,
-        ['ACTIVA', 'ESPERANDO_ANTONIO', 'PAUSADA', 'BLOQUEADA', 'EN_SEGUIMIENTO'].includes(o.estado) ? B('Terminar y seguir midiendo el resultado', (b) => cerrar(o, b)) : null,
         !closed ? B('Cancelar el objetivo', (b) => cancelar(o, b), 'ghost-danger') : null)));
   }
   // PRIORIDAD (24-11): el puesto REAL (el mismo orden que usa la programación) y ↑ ↓ ★. Lo fijado se mantiene hasta «Auto».
@@ -406,30 +328,14 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
   }
 
   // ------------------------------------------------------------ acciones
-  async function responder(o, btn) {
-    const r = await ask({ title: 'Responder', help: o.pregunta || '', ok: 'Enviar respuesta', fields: [{ name: 'respuesta', label: 'Tu respuesta', type: 'textarea' }] });
-    if (r) await after(cmd('negocio.responder', { id: o.id, respuesta: r.respuesta }, 'Respuesta enviada', btn));
-  }
   async function instruir(o, btn) {
     const r = await ask({ title: 'Nueva instrucción o cambio de estrategia', help: 'Llega YA a los trabajos en marcha (la incorporan sin empezar de cero) y el CEO replanifica: verás qué ha entendido en «Último cambio entendido». Si algo en marcha queda contradicho, lo para sin perder lo hecho.', ok: 'Enviar', fields: [{ name: 'texto', label: 'Instrucción', type: 'textarea' }] });
     if (r) await after(cmd('negocio.instruccion', { id: o.id, texto: r.texto }, 'Recibida: el CEO revisa el plan', btn));
-  }
-  async function aceptarRes(o, btn) {
-    const r = await ask({ title: `¿Dar por cumplido y cerrar «${o.titulo}»?`, ok: 'Dar por cumplido y cerrar',
-      help: `Quedará «Cerrado por Antonio» con fecha y motivo. Se conservan todos los trabajos y resultados; ${o.hoja?.cuenta?.pendientes ? `las ${o.hoja.cuenta.pendientes} tarea(s) sin hacer quedan como «No necesaria tras el cierre» (no se marcan como hechas)` : 'no queda ninguna tarea por hacer'}, se retiran sus preguntas y no se vuelve a ejecutar ni a pedirte nada. Lo que los indicadores no hayan comprobado se anota como «comprobación técnica pendiente»: no se inventa.`,
-      fields: [{ name: 'motivo', label: 'Motivo (opcional; p. ej. «ya lo envié yo»)', type: 'textarea', required: false }] });
-    if (r) await after(cmd('negocio.aceptar', { id: o.id, motivo: r.motivo || 'Dado por cumplido desde el detalle' }, 'Objetivo cerrado', btn));
   }
   async function cancelar(o, btn) {
     const r = await ask({ title: `¿Cancelar «${o.titulo}»?`, ok: 'Sí, cancelar', danger: true, help: 'El director deja de lanzar trabajos. No se revierte nada de lo hecho.',
       fields: o.trabajos.en_curso ? [{ name: 'trabajo', label: `Cancelar también el trabajo en marcha (${o.trabajos.en_curso.proyecto})`, type: 'checkbox' }] : [] });
     if (r) await after(cmd('negocio.cancelar', { id: o.id, confirmado: true, cancelar_trabajo: !!r.trabajo }, 'Cancelado', btn));
-  }
-  async function cerrar(o, btn) {
-    const r = await ask({ title: `¿Dar por terminado «${o.titulo}»?`, ok: 'Terminar',
-      help: 'Sólo cuenta como ALCANZADO si los indicadores de resultado lo acreditan. Si no, queda EN SEGUIMIENTO (se sigue midiendo solo) salvo que marques cerrarlo sin acreditar.',
-      fields: [{ name: 'motivo', label: 'Motivo (opcional)', required: false }, { name: 'sin_acreditar', label: 'Cerrarlo aunque el resultado no esté acreditado (no contará como alcanzado)', type: 'checkbox' }] });
-    if (r) await after(cmd('negocio.cerrar', { id: o.id, confirmado: true, motivo: r.motivo, sin_acreditar: !!r.sin_acreditar }, 'Hecho', btn));
   }
   async function aprobar(o, btn) {
     const qs = o.plan?.preguntas || [];
@@ -444,15 +350,7 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
     if (r && await cmd('negocio.corregir_plan', { id: o.id, motivo: r.motivo }, 'Rehaciendo el plan', btn)) await openOne(o.id);
   }
 
-  // ------------------------------------------------------------ HOJA DE RUTA VIVA (editable desde el PC o el móvil)
-  const hojaCmd = async (o, p, okMsg, btn) => { if (await cmd('negocio.hoja', { id: o.id, ...p }, okMsg, btn)) await openOne(o.id); };
-  const faseOpts = (o) => o.hoja.fases.map((f) => ({ value: f.id, label: f.nombre }));
-  async function anadirTarea(o, fase, btn) {
-    const r = await ask({ title: 'Añadir una tarea', ok: 'Añadir', help: 'El CEO la tiene en cuenta desde ya. Si la marcas como prioritaria, será lo siguiente que haga.',
-      fields: [{ name: 'texto', label: 'Qué hay que hacer', type: 'textarea' }, ...(o.hoja.fases.length ? [{ name: 'fase', label: 'Fase', type: 'choice', value: fase || o.hoja.tareas.find((t) => t.id === o.hoja.siguiente)?.fase || o.hoja.fases.at(-1).id, options: faseOpts(o) }] : []),
-        { name: 'primera', label: 'Prioritaria (lo siguiente)', type: 'checkbox' }] });
-    if (r) await hojaCmd(o, { op: 'añadir', texto: r.texto, fase: r.fase, primera: r.primera }, 'Tarea añadida', btn);
-  }
+  // ------------------------------------------------------------ HOJA DE RUTA (05-12: sólo se ve; la editaba el director de 1.0, retirado)
   // RESOLVER lo que una tarea necesita de Antonio, sin salir del objetivo (el trabajo puede estar en cola y no verse en la
   // ficha del proyecto): lo que pide, entero, y las tres respuestas posibles por sus órdenes de siempre.
   async function resolverTarea(o, t, btn) {
@@ -471,50 +369,16 @@ Elige qué hacer:`,
     if (!r.texto) { toast('Escribe la instrucción', 'bad'); return; }
     await after(cmd('objetivo.anadir', { trabajo: t.trabajo, texto: r.texto }, 'Instrucción enviada', btn));
   }
-  async function editarTarea(o, t, btn) {
-    // Guardar ≠ enviar: con trabajo vivo, el cambio es una INSTRUCCIÓN que se entrega a su ejecutor (y sustituye lo que te
-    // estaba pidiendo); sin trabajo, sólo se guarda y se aplicará cuando la tarea empiece.
-    const viva = t.estado === 'EN_CURSO';
-    const r = await ask({ title: `Modificar ${t.id}`, ok: viva ? 'Guardar y enviar instrucción' : 'Guardar cambios',
-      help: viva ? 'Está en marcha: tu cambio se envía a su ejecutor como instrucción. Si estaba esperando algo tuyo, eso deja de pedírsete. Verás si se entregó o si espera turno.'
-        : t.estado === 'PENDIENTE' ? 'Aún no ha empezado: se guarda y se hará así cuando empiece.' : '',
-      fields: [{ name: 'texto', label: 'Qué hay que hacer', type: 'textarea', value: t.texto }, ...(o.hoja.fases.length ? [{ name: 'fase', label: 'Fase', type: 'choice', value: t.fase || '', options: faseOpts(o) }] : [])] });
-    if (r) await hojaCmd(o, { op: 'editar', tarea: t.id, texto: r.texto, fase: r.fase }, 'Tarea modificada', btn);
-  }
-  async function quitarTarea(o, t, btn) {
-    const viva = t.estado === 'EN_CURSO';
-    const r = await ask({ title: `¿Quitar «${corto(t.texto, 80)}»?`, ok: 'Quitar', danger: true,
-      help: viva ? 'Está en marcha. Por defecto termina en un punto seguro, sin acciones externas nuevas, y no se repite. Lo hecho se conserva.' : 'No se lanzará. El CEO no la volverá a crear.',
-      fields: viva ? [{ name: 'detener', label: 'Detenerla ya (en vez de dejarla terminar en un punto seguro)', type: 'checkbox' }] : [] });
-    if (r) await hojaCmd(o, { op: 'eliminar', tarea: t.id, detener: !!r.detener }, 'Tarea quitada', btn);
-  }
-  async function editarFase(o, f, btn) {
-    const r = await ask({ title: `Fase · ${f.nombre}`, ok: 'Guardar', fields: [{ name: 'nombre', label: 'Nombre', value: f.nombre }, { name: 'objetivo', label: 'Qué se consigue en esta fase', type: 'textarea', value: f.objetivo, required: false },
-      { name: 'criterio', label: 'Cuándo está cumplida', value: f.criterio, required: false }, { name: 'quitar', label: 'Quitar esta fase (y sus tareas pendientes)', type: 'checkbox' }] });
-    if (!r) return;
-    if (r.quitar) await hojaCmd(o, { op: 'fase_eliminar', fase: f.id }, 'Fase quitada', btn);
-    else await hojaCmd(o, { op: 'fase_editar', fase: f.id, nombre: r.nombre, objetivo: r.objetivo, criterio: r.criterio }, 'Fase modificada', btn);
-  }
-  async function anadirFase(o, btn) {
-    const r = await ask({ title: 'Añadir una fase', ok: 'Añadir', fields: [{ name: 'nombre', label: 'Nombre' }, { name: 'objetivo', label: 'Qué se consigue', type: 'textarea', required: false }] });
-    if (r) await hojaCmd(o, { op: 'fase_añadir', nombre: r.nombre, objetivo: r.objetivo }, 'Fase añadida', btn);
-  }
-  function tareaRow(o, t, editable) {
+  function tareaRow(o, t) {
     const [label, tone] = (t.agrupada_en ? [`Dentro de ${t.agrupada_en}`, 'idle'] : null) || TAREA[t.visible] || TAREA[t.estado] || [t.estado, 'idle'];
     const abierta = ['PENDIENTE', 'EN_CURSO'].includes(t.estado);
-    const ico = (txt, aria, on, cls = '') => h('button', { class: `btn ghost small t-ico ${cls}`, type: 'button', 'aria-label': aria, title: aria, onclick: (e) => on(e.currentTarget) }, txt);
     return h('li', { class: `road-t t-${tone}`, 'data-tarea': t.id },
       h('div', { class: 'road-t-main' }, chip(label, tone),
         h('span', { class: 'road-t-txt', title: 'Pulsa para ver entera', onclick: (e) => e.currentTarget.classList.toggle('abierta') }, t.texto),
         h('small', { class: 'muted' }, [t.quien ? `${t.quien}` : t.proyecto, t.origen !== 'CEO' ? 'tuya' : null, t.estado === 'EN_CURSO' && t.visible !== 'BLOQUEADA' && t.ahora && t.ahora !== 'Aún no se ha hecho nada' ? corto(t.ahora, 90) : null, t.nota && !abierta ? t.nota : null].filter(Boolean).join(' · ')),
         // «Te necesita»: UNA acción clara y «Resolver», que abre su ficha con la explicación completa y las opciones.
         t.visible === 'BLOQUEADA' ? h('div', { class: 'road-t-need' }, h('p', {}, h('b', {}, 'Necesita tu intervención: '), claro(t.necesita || 'mira qué espera en su ficha')),
-          h('button', { class: 'btn primary small', type: 'button', onclick: (e) => resolverTarea(o, t, e.currentTarget) }, 'Resolver')) : null),
-      editable && abierta ? h('div', { class: 'road-t-acts' },
-        t.estado === 'PENDIENTE' ? ico('↑', `Subir prioridad de ${t.id}`, (b) => hojaCmd(o, { op: 'mover', tarea: t.id, a: 'arriba' }, 'Prioridad cambiada', b)) : null,
-        t.estado === 'PENDIENTE' ? ico('↓', `Bajar prioridad de ${t.id}`, (b) => hojaCmd(o, { op: 'mover', tarea: t.id, a: 'abajo' }, 'Prioridad cambiada', b)) : null,
-        ico('✎', `Modificar ${t.id}`, (b) => editarTarea(o, t, b)),
-        ico('✕', `Quitar ${t.id}`, (b) => quitarTarea(o, t, b), 't-del')) : null);
+          h('button', { class: 'btn primary small', type: 'button', onclick: (e) => resolverTarea(o, t, e.currentTarget) }, 'Resolver')) : null));
   }
   const FASES_ABIERTAS = new Map(); // "objetivo:fase" → abierta (sólo lo que Antonio tocó; lo demás, por defecto)
   function hojaView(o) {
@@ -522,7 +386,6 @@ Elige qué hacer:`,
     if (!hj || (!hj.fases.length && !hj.tareas.length)) {
       return h('section', { class: 'panel' }, h('h4', {}, 'Hoja de ruta'), h('p', { class: 'muted' }, o.estado === 'DEFINIENDO' ? 'El CEO está investigando y la preparará en cuanto termine.' : 'Sin hoja de ruta todavía.'));
     }
-    const editable = !CLOSED.includes(o.estado);
     const vivas = (t) => !['ELIMINADA', 'DESCARTADA', 'NO_NECESARIA'].includes(t.estado);
     const quitadas = hj.tareas.filter((t) => !vivas(t));
     const sinFase = hj.tareas.filter((t) => vivas(t) && !hj.fases.some((f) => f.id === t.fase));
@@ -547,18 +410,15 @@ Elige qué hacer:`,
           h('div', { class: 'road-f-t' }, f.objetivo ? h('p', { class: 'small' }, f.objetivo) : null,
             h('small', { class: 'muted' }, [f.proyecto, f.criterio ? `cumplida cuando ${f.criterio}` : null, ts.length ? `${hechas} de ${ts.length} tareas hechas` : null].filter(Boolean).join(' · ')),
             est && (est.trabajo !== 'PENDIENTE' || est.resultado !== 'PENDIENTE') ? h('p', { class: `road-res r-${est.resultado.toLowerCase()}` }, h('b', {}, est.texto),
-              est.trabajo === 'HECHO' && est.resultado === 'PENDIENTE' ? ` · prueba ${est.prueba === 'EJECUTADA' ? 'ejecutada' : 'sin ejecutar'}` : '', est.evidencia ? ` · ${est.evidencia}` : '') : null),
-          editable ? h('button', { class: 'btn ghost small t-ico', type: 'button', 'aria-label': `Modificar la fase ${f.nombre}`, title: 'Modificar la fase', onclick: (e) => editarFase(o, f, e.currentTarget) }, '✎') : null),
-        h('ol', { class: 'road-ts' }, ts.map((t) => tareaRow(o, t, editable))),
-        editable ? h('button', { class: 'btn ghost small road-add', type: 'button', onclick: (e) => anadirTarea(o, f.id, e.currentTarget) }, '+ Tarea') : null));
+              est.trabajo === 'HECHO' && est.resultado === 'PENDIENTE' ? ` · prueba ${est.prueba === 'EJECUTADA' ? 'ejecutada' : 'sin ejecutar'}` : '', est.evidencia ? ` · ${est.evidencia}` : '') : null)),
+        h('ol', { class: 'road-ts' }, ts.map((t) => tareaRow(o, t)))));
     };
     return h('section', { class: 'panel road-panel' },
-      h('div', { class: 'dir-head' }, h('h4', {}, 'Hoja de ruta'), h('small', { class: 'muted' }, 'El orden es la prioridad. El CEO la sigue y la ajusta; tus cambios mandan.')),
+      h('div', { class: 'dir-head' }, h('h4', {}, 'Hoja de ruta'), h('small', { class: 'muted' }, 'El orden es la prioridad. Para cambiarla, «Nueva instrucción».')),
       o.plan?.resultado_buscado ? h('p', { class: 'road-goal' }, h('span', { class: 'lbl' }, 'OBJETIVO FINAL'), ' ', o.plan.resultado_buscado) : null,
       h('ol', { class: 'road' }, hj.fases.map(fase)),
-      sinFase.length ? h('div', {}, h('p', { class: 'lbl' }, 'OTRAS TAREAS'), h('ol', { class: 'road-ts' }, sinFase.map((t) => tareaRow(o, t, editable)))) : null,
-      editable ? h('div', { class: 'a-acts' }, B('+ Añadir tarea', (b) => anadirTarea(o, null, b)), B('+ Añadir fase', (b) => anadirFase(o, b))) : null,
-      quitadas.length ? h('details', { class: 'fold' }, h('summary', {}, `Quitadas o descartadas (${quitadas.length})`), h('ol', { class: 'road-ts' }, quitadas.map((t) => tareaRow(o, t, false)))) : null);
+      sinFase.length ? h('div', {}, h('p', { class: 'lbl' }, 'OTRAS TAREAS'), h('ol', { class: 'road-ts' }, sinFase.map((t) => tareaRow(o, t)))) : null,
+      quitadas.length ? h('details', { class: 'fold' }, h('summary', {}, `Quitadas o descartadas (${quitadas.length})`), h('ol', { class: 'road-ts' }, quitadas.map((t) => tareaRow(o, t)))) : null);
   }
 
   // ------------------------------------------------------------ un objetivo entero

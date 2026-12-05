@@ -121,8 +121,7 @@ export function proposals(m, decide, consult = null, copy = null) {
         p.impacto && p.impacto.length > 200 ? h('p', { class: 'ln' }, h('b', {}, 'IMPACTO'), ' ', p.impacto) : null),
       explica(p.consejo, 'propuesta') ? null : advice(p.consejo),
       decideRow({ yes: (e) => decide(p.id, 'aprobar', e.currentTarget, p), no: (e) => decide(p.id, 'rechazar', e.currentTarget, p),
-        yesLabel: p.consejo?.aprobar || 'Aplicar el cambio propuesto', noLabel: p.consejo?.rechazar || 'Dejar el mapa como está',
-        alt: p.consejo?.alternativa ? (e) => decide(p.id, 'alternativa', e.currentTarget, p) : null, altLabel: p.consejo?.alternativa?.etiqueta, rec: p.consejo?.veredicto,
+        yesLabel: p.consejo?.aprobar || 'Aplicar el cambio propuesto', noLabel: p.consejo?.rechazar || 'Dejar el mapa como está', rec: p.consejo?.veredicto,
         ask: consult && p.ref ? (e) => consult(p.ref, e.currentTarget) : null }),
       // Otra instrucción = preguntar al CEO por otra vía (la alternativa sale de la conversación); no se pospone: no bloquea nada.
       comunes({ copy: copy && p.ref ? (b) => copy(p.ref, b) : null }))));
@@ -132,7 +131,7 @@ export function proposals(m, decide, consult = null, copy = null) {
 export function pendingDecisions(list, { answer, postpone, consult = null, alternativa = null, copy = null }, title = true) {
   if (!list?.length) return null;
   return h('div', { class: 'dec-pend' }, title ? lbl(`DECISIONES PENDIENTES (${list.length})`) : null,
-    h('ul', { class: 'mlist' }, list.map((d) => h('li', { class: 'dec-item', 'data-ref': d.ref || null, ...marca({ tipo: 'decision', id: d.ref, version: d.version, titulo: d.pregunta, acciones: ['decision.resolver'] }) },
+    h('ul', { class: 'mlist' }, list.map((d) => h('li', { class: 'dec-item', 'data-ref': d.ref || null, ...marca({ tipo: 'decision', id: d.ref, version: d.version, titulo: d.pregunta, acciones: ['decision.responder', 'decision.posponer'] }) },
       h('p', {}, '• ', d.pregunta),
       explica(d.consejo, 'pregunta') || advice(d.consejo),
       h('div', { class: 'dec-btns', role: 'group', 'aria-label': 'Decidir' },

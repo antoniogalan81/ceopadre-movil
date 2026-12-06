@@ -1703,3 +1703,17 @@ button.count:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2p
 .need-desglose { margin: 6px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--idle-bg); }
 .need-desglose h3 { font-size: 13px; margin: 6px 0 4px; }
 .need-desglose .desglose-item { font-size: 13px; margin: 2px 0; overflow-wrap: anywhere; }
+
+/* VENTANAS DE TRABAJO EN EL PC (06-12, norma permanente de Antonio). web/modal.js marca «trabajo» toda ventana donde se lee,
+   escribe o trabaja (por su contenido, no por su nombre: una ventana nueva lo hereda sola). Con ratón y ≥ 640 px ocupan ~94 %
+   del navegador (media pantalla o completa); el móvil y las confirmaciones breves no cambian. Un solo desplazamiento (la
+   ventana), los botones del pie fijos a la vista y el campo de texto crece con lo escrito. «Ampliar» ya no hace falta. */
+@media (min-width: 640px) and (pointer: fine) {
+  dialog.trabajo[open] { width: 94vw !important; max-width: 94vw !important; height: 94dvh !important; max-height: 94dvh !important;
+    margin: auto !important; border-radius: 16px; border: 1px solid var(--line); }
+  dialog.trabajo.sheet > form { min-height: 100%; display: flex; flex-direction: column; box-sizing: border-box; }
+  dialog.trabajo.sheet > form > .row:last-child { margin-top: auto; }
+  dialog.trabajo.sheet > form textarea { field-sizing: content; min-height: 50dvh; max-height: none; }
+  dialog.trabajo.ceo-chat .msg { max-width: 78%; }
+  .ceo-ancho { display: none; }
+}

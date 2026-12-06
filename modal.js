@@ -40,6 +40,24 @@ export function ventanasUniversales(doc = document) {
     vv.addEventListener('scroll', ajustar);
     ajustar();
   }
+  // VENTANAS DE TRABAJO (06-12, norma permanente de Antonio): en el PC toda ventana donde se lee, escribe o trabaja se abre
+  // GRANDE por defecto (style.css, «dialog.trabajo»: ~94 % del navegador, sólo con ratón y ≥ 640 px; el móvil no cambia).
+  // Se decide aquí, por el CONTENIDO y no por ventana: un campo de texto, una conversación, un documento, una tabla o un
+  // contenido alto la hacen «de trabajo»; una confirmación o aviso breve sigue compacta. Una ventana nueva lo hereda sola.
+  // Excepciones explícitas, si alguna vez hacen falta: data-ventana="compacta" | "grande".
+  const win = doc.defaultView;
+  const esTrabajo = (d) => d.dataset.ventana !== 'compacta' && (d.dataset.ventana === 'grande' || d.matches('.composer, .ceo-chat')
+    || !!d.querySelector('textarea, iframe, [contenteditable="true"], pre, table, .msg') || d.scrollHeight > win.innerHeight * 0.45);
+  if (win?.MutationObserver) {
+    new win.MutationObserver((cambios) => {
+      for (const m of cambios) {
+        const d = m.target instanceof win.HTMLDialogElement ? m.target : m.target.closest?.('dialog');
+        if (!d) continue;
+        if (!d.open) { d.classList.remove('trabajo'); continue; } // reutilizada (p. ej. #dlg): se vuelve a decidir al abrirla
+        if (!d.classList.contains('trabajo') && esTrabajo(d)) d.classList.add('trabajo'); // nunca encoge mientras está abierta
+      }
+    }).observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+  }
   let desde = null;
   doc.addEventListener('pointerdown', (e) => {
     const d = e.target;

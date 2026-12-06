@@ -208,8 +208,13 @@ export const HIGH_RISK = new Set(['confirmacion.aprobar', 'objetivo.iniciar', 'o
   'negocio.lote',
   // 05-12: aprobar un cambio protegido del mapa (acto de autoridad: sólo Antonio, en el móvil en modo seguro).
   'canon.aprobar',
-  // 03-12: traspasar o devolver un proyecto entre núcleos (Antonio lo confirma desde el móvil en modo seguro).
-  'nucleo.traspasar', 'nucleo.devolver']);
+  // 06-12: lo que el núcleo 2.0 sólo acepta de Antonio (exigirAntonio): sin modo seguro el móvil no podía hacerlo de ninguna forma.
+  'trabajo.aprobar', 'trabajo.rechazar', 'trabajo.cancelar', 'trabajo.pausar', 'trabajo.reanudar', 'trabajo.modo', 'trabajo.objetivo',
+  'decision.responder', 'decision.posponer', 'espera.hecho', 'espera.resolver', 'espera.aplazar', 'negocio.editar', 'negocio.pausar',
+  'negocio.cancelar', 'negocio.corregir_plan', 'proyecto.pausar', 'autorizacion.revocar',
+  // Revisión Codex 06-12: lo que en el PC sólo acepta Antonio (DE_ANTONIO) tampoco va en modo cómodo desde el móvil, y
+  // pendiente.eliminar, que 2.0 sólo acepta de Antonio (sin modo seguro no podía hacerse).
+  'leccion.promover', 'ajustes.guardar', 'automatizacion.duplicar', 'proyecto.desvincular', 'pendiente.eliminar']);
 // V3.11: qué pasa con cada botón de una NECESIDAD de objetivo (lo que hace negocio.necesidad). La usan el CEO
 // (src/conversacion.js) y la ventana de detalles (web/negocio.js): las dos dicen lo mismo.
 export const EFECTOS_NEC = {

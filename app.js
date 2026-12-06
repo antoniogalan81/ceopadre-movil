@@ -1922,7 +1922,7 @@ function ceoUi() {
 // AÑADIDO #3 §5/§8 · FICHA DE UNA AUTORIZACIÓN: la misma en Dirección y en «Conexiones y permisos». Arriba lo que se decide
 // (qué, por qué, dónde, riesgo, qué gasta, qué pasa si apruebas); plegado lo que cambia y las pruebas; el historial, aparte.
 const ETAPA_AUT = { SOLICITADA: 'Pendiente de tu aprobación', APROBADA: 'Aprobada · sin usar', UTILIZADA: 'Utilizada', PUBLICADA: 'Publicada · sin verificar', VERIFICADA: 'Publicada y verificada',
-  CONSUMIDA: 'Consumida', CADUCADA: 'Caducada', REVOCADA: 'Revocada', RECHAZADA: 'Rechazada', SUSTITUIDA: 'Sustituida por otra' };
+  CONSUMIDA: 'Consumida', CADUCADA: 'Caducada', REVOCADA: 'Revocada', RECHAZADA: 'Rechazada', SUSTITUIDA: 'Sustituida por otra', RETIRADA: 'Retirada por CEOPadre (no se podía usar)' };
 const autBusy = new Set();
 /** Solicitud que espera tu aprobación (02-12: no caduca). Se aprueba sólo en el móvil, en modo seguro; en el PC se ve y se cancela. */
 function confCard(c) {
@@ -2050,7 +2050,7 @@ async function openConexiones(foco = null) {
   // 14-11: el botón estaba al final de un panel de ~2.700 px (en el móvil, 4 pantallas más abajo): ahora va arriba, con las
   // solicitudes preparadas (un clic) y cada permiso con su nombre, proyecto, usos y fecha CON año.
   const fecha = (iso) => (iso ? new Date(iso).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'sin fecha');
-  const ESTADO_AUT = { ACTIVA: 'Vigente', SOLICITADA: 'Pendiente de tu aprobación', CADUCADA: 'Caducada', CONSUMIDA: 'Consumida', REVOCADA: 'Revocada', RECHAZADA: 'Rechazada', SUSTITUIDA: 'Sustituida' };
+  const ESTADO_AUT = { ACTIVA: 'Vigente', SOLICITADA: 'Pendiente de tu aprobación', CADUCADA: 'Caducada', CONSUMIDA: 'Consumida', REVOCADA: 'Revocada', RECHAZADA: 'Rechazada', SUSTITUIDA: 'Sustituida', RETIRADA: 'Retirada por CEOPadre' };
   // limite_semana 0 = sin tope semanal y hasta NULL = sin caducidad (autorizado() las trata así): antes salía «1/0 esta semana · vigente hasta el sin fecha».
   const usos = (a) => `${a.usos_total ? `${a.usos_hechos}/${a.usos_total} usos en total · ` : ''}${a.limite_semana ? `${a.usos_semana}/${a.limite_semana} esta semana` : `${a.usos_semana} esta semana (sin tope semanal)`}`;
   const plazo = (a) => Math.max(1, Math.round((Date.parse(a.hasta) - Date.parse(a.created_at)) / 86_400_000));

@@ -1,6 +1,6 @@
 // CEOPadre en el navegador. En el PC habla con la API local; en el móvil, con Supabase.
 // No ejecuta nada: pinta el estado y deja órdenes. Todo el texto se inserta como texto (nunca HTML).
-import { cleanGoal, conditionsText, decisionCount, decisionsText, direccion, esPotente, esperaHumana, gestText, mood, needsDecision, netStatus, office, passwordAt, pcOnline, priority, PROMPT_LIMIT, PROMPT_WARN, quotaView, REAUTH_MS, claude7d, actualizado, resetText, waitingConditions, zone, pulso, antes, sinConexion } from './zones.js';
+import { cleanGoal, conditionsText, decisionCount, decisionPropia, decisionsText, direccion, esPotente, esperaHumana, gestText, mood, needsDecision, netStatus, office, passwordAt, pcOnline, priority, PROMPT_LIMIT, PROMPT_WARN, quotaView, REAUTH_MS, claude7d, actualizado, resetText, waitingConditions, zone, pulso, antes, sinConexion } from './zones.js';
 import { describir, leer, marca } from './mama-contexto.js'; // T-A: contrato único de contexto para MAMA (y del panel de consulta)
 import { claro, h } from './dom.js';
 import { advice, comunes, decideRow, EFECTO, explica, mapBody, mapPanel, pendingDecisions, proposals } from './map.js';
@@ -777,7 +777,7 @@ const decisionLines = (x) => {
 // Qué pasa con cada botón, dicho antes de pulsarlo (lo que hace de verdad el motor: trabajo.aprobar / trabajo.rechazar).
 const conseq = (c) => (esGasto(c) ? null : h('p', { class: 'ln conseq' }, h('b', {}, 'SI APRUEBAS'), ' el CEO sigue con lo propuesto. ',
   h('b', {}, 'SI RECHAZAS'), ' busca otra vía sin ese cambio o termina explicando por qué no se puede.'));
-const jobDecision = (c) => (c.estado === 'ESPERANDO_DECISION' ? h('div', { class: 'decision', ...marca({ tipo: 'decision', id: c.ref || `trabajo:${c.trabajo}`, proyecto: c.id, version: c.version, titulo: c.propuesta }) }, // 53099883: marca = se retira al pulsar
+const jobDecision = (c) => (decisionPropia(c) ? h('div', { class: 'decision', ...marca({ tipo: 'decision', id: c.ref || `trabajo:${c.trabajo}`, proyecto: c.id, version: c.version, titulo: c.propuesta }) }, // 53099883: marca = se retira al pulsar
   ...(explica(c.consejo, 'trabajo') && !esGasto(c) ? [explica(c.consejo, 'trabajo'), h('details', { class: 'prop-more tecnico' }, h('summary', {}, 'Detalle técnico'), ...decisionLines(c))]
     : [...decisionLines(c), advice(c.consejo), conseq(c)]),
   // 20-11: si pide confirmar un hecho, «Aprobar» no lo confirma: el botón principal abre la respuesta (llega como su respuesta).
@@ -1772,6 +1772,8 @@ function cambioBox(m, d, aplicados) {
     aplicados.has(m.id) ? h('p', { class: 'small ok' }, MARCA_APLICAR[aplicados.get(m.id).marca] || '✓ Aplicado')
       : aplicados.descartados?.has(m.id) ? h('p', { class: 'small muted' }, 'Descartada por ti: no se ejecutó')
       : vieja ? h('p', { class: 'small muted' }, cur ? 'Propuesto para una versión anterior de la decisión: vuelve a preguntar.' : 'La decisión ya no está pendiente.')
+      // 06-12: lo que CEOPadre no puede ejecutar no lleva botón: se dice por qué (la idea del CEO sigue a la vista).
+      : d.cambio.no_ejecutable ? h('p', { class: 'small muted' }, `No se puede ejecutar desde aquí: ${d.cambio.no_ejecutable}`)
         : h('button', { class: 'btn primary small', type: 'button', onclick: async (e) => {
           if (decide) { await decidirCeo(k, e.currentTarget, m.id); return; }
           await run('ceo.aplicar', { mensaje: m.id, muestra: muestraDe(d) }, 'Enviado', e.currentTarget); void refreshCeo(); // también si se rechaza: enseña lo vigente

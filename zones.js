@@ -13,7 +13,11 @@ const WAITING = ['ESPERANDO_CLAUDE', 'ESPERANDO_CEO', 'EN_COLA'];
  * protegidos propuestos (APROBAR/RECHAZAR). Cualquiera de ellas manda sobre el estado del objetivo: la tarjeta dice
  * «ESPERANDO TU DECISIÓN» aunque el objetivo esté trabajando o esperando una condición.
  */
-export const decisionCount = (c) => (c.estado === 'ESPERANDO_DECISION' ? 1 : 0) + (c.decisiones?.length || 0) + (c.propuestas?.length || 0);
+// 06-12: la decisión PROPIA del objetivo existe sólo si la tarjeta trae lo que se decide (propuesta). Un objetivo de 2.0 que espera a
+// Antonio también dice ESPERANDO_DECISION, pero lo que decide va en `decisiones`/`propuestas` (con su id) o es una acción suya:
+// sin esto salía un «aprobar/rechazar» vacío, contado dos veces, cuyo «Copiar consulta» decía «ya resuelta» (GEST7, trabajo 58).
+export const decisionPropia = (c) => c?.estado === 'ESPERANDO_DECISION' && !!String(c.propuesta || '').trim();
+export const decisionCount = (c) => (decisionPropia(c) ? 1 : 0) + (c.decisiones?.length || 0) + (c.propuestas?.length || 0);
 export const needsDecision = (c) => decisionCount(c) > 0;
 const needs = (c) => needsDecision(c) || NEEDS.includes(c.estado);
 
@@ -172,7 +176,7 @@ export function decisionsText(cards, fecha = new Date()) {
   const items = [];
   for (const c of cards || []) {
     const goal = c.objetivo ? `Objetivo actual: ${one(String(c.objetivo).split('\n')[0], 140)}` : '';
-    if (c.estado === 'ESPERANDO_DECISION') {
+    if (decisionPropia(c)) {
       const [rec, opts] = String(c.recomendacion || '').split(/\n?OPCIONES:\n?/);
       items.push([c.nombre, `Decisión: ${one(c.propuesta, 300)}`, [goal, rec && `Recomendación del CEO: ${one(rec, 300)}`,
         opts ? `Opciones: ${opts.split('\n').map((x) => one(x, 160)).filter(Boolean).join(' | ')}` : 'Opciones: aprobar | rechazar', codex(c.consejo)]]);

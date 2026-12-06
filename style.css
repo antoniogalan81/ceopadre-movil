@@ -1717,3 +1717,24 @@ button.count:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2p
   dialog.trabajo.ceo-chat .msg { max-width: 78%; }
   .ceo-ancho { display: none; }
 }
+
+/* 06-12 · CONSULTAR EN EL PC: lo principal es la conversación. Antes, con una decisión larga, la decisión se llevaba hasta el 42 % del
+   alto y la conversación quedaba en ~200 px de 900. Con ancho (≥ 1100 px) la decisión va en su columna, entera y desplazable, con
+   sus botones fijos, y la conversación ocupa TODO el alto; a media pantalla (una columna) la decisión cede sitio (30 %, desplazable).
+   El componente es el común de Consultar (cualquier decisión, proyecto o empresa); el móvil no cambia. */
+@media (min-width: 640px) and (pointer: fine) {
+  dialog.trabajo.ceo-chat #ceo-dec { max-height: 30dvh; }
+}
+@media (min-width: 1100px) and (pointer: fine) {
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) { display: grid; grid-template-columns: minmax(320px, 36%) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; column-gap: 18px; overflow: hidden; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > * { grid-column: 2; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > .ceo-head { grid-column: 1 / -1; grid-row: 1; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > #ceo-res { grid-row: 2; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > #ceo-dec { grid-column: 1; grid-row: 2 / -1; max-height: none; min-height: 0; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > #ceo-msgs { grid-row: 3; min-height: 0; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > .ceo-nuevo { grid-row: 3; align-self: end; justify-self: center; margin: 0 0 8px; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > .ceo-destino { grid-row: 4; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > .ceo-form { grid-row: 5; }
+  dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > .ceo-nota { grid-row: 6; }
+}

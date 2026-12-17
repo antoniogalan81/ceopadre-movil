@@ -1944,9 +1944,18 @@ function ceoUi() {
 const ETAPA_AUT = { SOLICITADA: 'Pendiente de tu aprobación', APROBADA: 'Aprobada · sin usar', UTILIZADA: 'Utilizada', PUBLICADA: 'Publicada · sin verificar', VERIFICADA: 'Publicada y verificada',
   CONSUMIDA: 'Consumida', CADUCADA: 'Caducada', REVOCADA: 'Revocada', RECHAZADA: 'Rechazada', SUSTITUIDA: 'Sustituida por otra', RETIRADA: 'Retirada por CEOPadre (no se podía usar)' };
 const autBusy = new Set();
-/** Solicitud que espera tu aprobación (02-12: no caduca). Se aprueba sólo en el móvil, en modo seguro; en el PC se ve y se cancela. */
+/** Solicitud que espera tu aprobación (02-12: no caduca). Se aprueba sólo en el móvil, en modo seguro; en el PC se ve y se cancela.
+ *  17-12: un LOTE (actuaciones que preparó un agente) se aprueba una vez, aquí o en el móvil, y se ejecuta entero. */
 function confCard(c) {
   const que = c.que || c.resumen?.que || 'Solicitud', off = data.pc.online === false;
+  const acciones = c.resumen?.op === 'lote' ? c.resumen.contenido?.acciones || [] : null; // el móvil sólo recibe el nombre (que)
+  if (acciones) return h('div', { class: 'need-card compacta aut-card', 'data-conf': c.id },
+    h('b', {}, c.resumen.titulo || 'Actuaciones preparadas para ti'),
+    h('small', { class: 'muted' }, `Una sola aprobación hace estas ${acciones.length} actuaciones, exactamente así:`),
+    h('ol', { class: 'lote-acciones' }, acciones.map((x) => h('li', {}, x))),
+    h('div', { class: 'acts' },
+      h('button', { class: 'btn primary small', type: 'button', disabled: off, onclick: (e) => run('confirmacion.aprobar', { id: c.id }, 'Hecho', e.currentTarget) }, `Aprobar y hacer las ${acciones.length}`),
+      h('button', { class: 'btn ghost-danger small', type: 'button', disabled: off, onclick: (e) => run('confirmacion.cancelar', { id: c.id }, 'Cancelada', e.currentTarget) }, 'Cancelar')));
   const dia = c.creada ? new Date(c.creada).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
   const detalle = c.resumen ? JSON.stringify(c.resumen.contenido || c.resumen.parametros || {}) : '';
   return h('div', { class: 'need-card compacta aut-card', 'data-conf': c.id },

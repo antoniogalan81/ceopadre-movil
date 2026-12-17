@@ -300,9 +300,22 @@ function navPush(q) {
   u.searchParams.delete('informe');
   if (u.search !== location.search) history.pushState({}, '', u.pathname + u.search);
 }
+/** 17-12 · ENLACE DIRECTO A UN OBJETIVO (?trabajo=<id>): si no es el que enseña su proyecto, se abre SU tarjeta (en espera, te
+ *  necesita o grupo), desplegada y a la vista, con «Cancelar objetivo». false = no está en pantalla (sigue la ruta de siempre). */
+function irAObjetivo(ref, pid) {
+  if (pid && (data.proyectos || []).find((p) => p.id === pid)?.trabajo === ref) return false; // el actual: su ficha, como siempre
+  const el = [...document.querySelectorAll('#p-list [data-id], #p-list [data-trabajo]')].find((e) => e.dataset.trabajo === ref || String(e.dataset.id).endsWith(`:${ref}`));
+  if (!el) return false;
+  openId = null; show('p-list'); marcarTab('proyectos');
+  for (let p = el.parentElement; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+  el.scrollIntoView({ block: 'start' });
+  el.focus?.({ preventScroll: true });
+  return true;
+}
 function aplicarRuta() {
   const q = new URLSearchParams(location.search);
   if (q.get('ceo')) void openCeo(q.get('ceo'), { push: false }); else if ($('#ceo').open) cerrarCeo(false);
+  if (q.get('trabajo') && irAObjetivo(q.get('trabajo'), q.get('proyecto'))) return;
   if (q.get('proyecto')) { const c = (data.proyectos || []).find((p) => p.id === q.get('proyecto')); if (c) { if (q.get('trabajo')) void irATrabajo(c.id, q.get('trabajo'), false); else actions.details(c, false); return; } }
   if (q.get('objetivo')) { nui?.openOne(q.get('objetivo')); return; }
   if (!q.get('ceo') || q.get('v')) goTab(q.get('v') || 'home', false);
@@ -676,8 +689,9 @@ const actions = {
   },
   // Cancelar = este objetivo termina: se para su ronda en curso. Un monitor persistente sigue vivo salvo que se marque.
   async cancel(c, b, trabajo = c.trabajo, condicion = c.condicion) {
-    const ok = await ask({ title: `¿Cancelar ${c.nombre}?`, ok: 'Sí, cancelar', danger: true,
-      help: `Se detiene la ronda en curso de este objetivo (y sólo de este). No se borra ni se revierte nada del proyecto; el historial se conserva.${condicion ? ' Su monitor persistente sigue vivo salvo que marques detenerlo.' : ''}`,
+    // 17-12: el título nombra EL objetivo que se cancela (no sólo el proyecto: puede tener varios).
+    const ok = await ask({ title: `¿Cancelar ${c.objetivo ? `«${one(cleanGoal(c.objetivo), 90)}»` : c.nombre}?`, ok: 'Sí, cancelar', danger: true,
+      help: `${c.objetivo ? `Proyecto ${c.nombre}. ` : ''}Se detiene la ronda en curso de este objetivo (y sólo de este). No se borra ni se revierte nada del proyecto; el historial se conserva.${condicion ? ' Su monitor persistente sigue vivo salvo que marques detenerlo.' : ''}`,
       fields: condicion ? [{ name: 'detener', type: 'checkbox', label: 'Detener también su monitor' }] : [] });
     if (ok) run('trabajo.cancelar', { trabajo, confirmar: true, detener_monitores: ok.detener === true }, 'Cancelado', b);
   },
@@ -895,7 +909,8 @@ function tuyaCard(x) {
     h('p', { class: 'ln muted' }, 'Cuando lo hagas, CEOPadre lo comprueba solo y sigue. Si ya lo has hecho, pulsa el botón.'),
     h('div', { class: 'row' }, h('button', { class: 'btn primary small', type: 'button', onclick: (e) => run('espera.hecho', { trabajo: x.trabajo }, 'Registrado', e.currentTarget) }, 'Ya lo he hecho'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => openCeo(`trabajo:${x.trabajo}`, { pregunta: '¿Qué necesitas exactamente de mí, para qué, y hay alguna alternativa que no me necesite?' }) }, '💬 Consultar'),
-      h('button', { class: 'btn ghost small', type: 'button', onclick: () => actions.details(x.c) }, 'Ver detalles')),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => actions.details(x.c) }, 'Ver detalles'),
+      cancelarEste(x.c, x)),
     // Otra instrucción: la de siempre del trabajo; no se pospone (CEOPadre ya lo comprueba solo, sin avisar de más).
     comunes({ copy: (b) => copiarConsulta(`trabajo:${x.trabajo}`, b), instruir: (b) => actions.instruct({ ...x.c, trabajo: x.trabajo }, b) }));
 }
@@ -930,8 +945,13 @@ function waitCard(x) {
       h('button', { class: 'btn primary small', type: 'button', onclick: (ev) => actions.add(cj, ev.currentTarget) }, 'Enviar instrucción ahora'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => openCeo(e?.id ? `espera:${e.id}` : `trabajo:${x.trabajo}`, { pregunta: '¿Por qué está esperando exactamente, qué hará después y qué pasaría si lo reactivo?' }) }, 'Consultar'),
       e?.id ? h('button', { class: 'btn ghost small', type: 'button', title: 'Repite ya su comprobación; si se cumple, el trabajo continúa solo', onclick: (ev) => run('espera.comprobar', { id: e.id }, 'Comprobado', ev.currentTarget) }, 'Comprobar ahora') : null,
-      h('button', { class: 'link', type: 'button', onclick: () => actions.details(c) }, 'Ver detalles'))), () => actions.details(c), c.nombre);
+      h('button', { class: 'link', type: 'button', onclick: () => actions.details(c) }, 'Ver detalles'),
+      cancelarEste(c, x))), () => actions.details(c), c.nombre);
 }
+/** 17-12: «Cancelar objetivo» de UNA tarjeta: actúa sobre SU trabajo (x.trabajo), no sobre el que enseña el proyecto; misma
+ *  confirmación y misma orden (trabajo.cancelar) que el resto. */
+const cancelarEste = (c, x, cls = 'btn ghost small danger') => h('button', { class: cls, type: 'button',
+  onclick: (ev) => actions.cancel({ ...c, trabajo: x.trabajo, objetivo: x.objetivo }, ev.currentTarget, x.trabajo, (x.esperas || []).some((w) => w.monitor)) }, 'Cancelar objetivo');
 
 // Qué es cada condición vigilada (src/clase-trabajo.js naturalezaEspera), en el orden en que interesa.
 const NATURALEZA = { EVENTO: 'Eventos externos vigilados', VERIFICACION: 'Verificaciones de criterios con uso real', COMPROBACION: 'Comprobaciones técnicas' };
@@ -981,7 +1001,7 @@ function grupoCard(f) {
       h('small', { class: 'muted' }, f.peticion ? 'Hazla una vez: cuenta para todos y CEOPadre lo comprueba solo.' : `De quién depende: ${e0?.depende || 'no consta'} · CEOPadre lo comprueba solo y continúa cuando se cumpla.`)),
     h('details', { class: 'prop-more need-ctx', 'data-k': `grp-${f.key}` }, h('summary', {}, `Los ${n} trabajos que esperan esto`),
       h('ul', { class: 'mlist' }, f.items.map((x) => h('li', { 'data-trabajo': x.trabajo }, h('b', {}, x.c.nombre), ` · ${cleanGoal(x.objetivo)} `,
-        h('button', { class: 'link', type: 'button', onclick: () => actions.details(x.c) }, 'Ver detalles')))),
+        h('button', { class: 'link', type: 'button', onclick: () => actions.details(x.c) }, 'Ver detalles'), ' ', cancelarEste(x.c, x, 'link')))),
       h('p', { class: 'small muted' }, `Qué hará después: ${hum.luego}`)),
     decideRow(f.peticion ? { yes: (e) => grupoHecho(f, e.currentTarget), yesLabel: 'Ya lo he hecho', ask }
       : { yes: ids.length ? (e) => grupoComprobar(ids, e.currentTarget) : null, yesLabel: 'Comprobar ahora', ask }),
@@ -2491,8 +2511,7 @@ function esperasPanel(c, d) {
         h('div', { class: 'row' }, B('Comprobar ahora', 'espera.comprobar', { id: e.id }), B('Dar por cumplida', 'espera.resolver', { id: e.id, resultado: 'CUMPLIDA' })))),
       h('div', { class: 'row' },
         x.estado === 'ESPERANDO_CONDICION' ? B('Reactivar ahora', 'trabajo.reanudar', { trabajo: x.trabajo }) : null,
-        x.estado === 'ESPERANDO_CONDICION' ? h('button', { class: 'btn small danger', type: 'button',
-          onclick: (e) => actions.cancel(c, e.currentTarget, x.trabajo, x.esperas.some((w) => w.monitor)) }, 'Cancelar objetivo') : null))));
+        cancelarEste(c, x, 'btn small danger')))));
 }
 
 /** Historial de rondas: siempre visible, cada ronda plegada. */

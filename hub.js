@@ -12,7 +12,7 @@ const chip = (t, tone = 'idle') => h('span', { class: `a-chip t-${tone}` }, t);
 const titulo = (t, extra = '') => h('p', { class: 'ln' }, h('b', {}, t), extra ? ` ${extra}` : '');
 
 export function hubVista({ api, texto = '', consultar }) {
-  let tipo = 'todo', pedido = 0, timer = null;
+  let tipo = 'todo', decision = '', pedido = 0, timer = null;
   const entrada = h('input', { type: 'search', class: 'ag-search hub-entrada', placeholder: 'Qué vas a construir, o pega un enlace', 'aria-label': 'Busca qué reutilizar o pega un enlace', enterkeyhint: 'search' });
   entrada.value = texto;
   const cuerpo = h('div', { class: 'hub-cuerpo' }, h('p', { class: 'muted' }, 'Cargando…'));
@@ -24,7 +24,7 @@ export function hubVista({ api, texto = '', consultar }) {
 
   async function cargar() {
     const n = ++pedido;
-    const r = await api.cmd('hub.panel', { texto: entrada.value.trim(), tipo }).catch((e) => ({ ok: false, error: e.message }));
+    const r = await api.cmd('hub.panel', { texto: entrada.value.trim(), tipo, decision }).catch((e) => ({ ok: false, error: e.message }));
     if (n !== pedido) return; // llegó otra búsqueda después
     // Se conservan los plegables que Antonio tenía abiertos.
     const abiertos = new Set([...cuerpo.querySelectorAll('details[open]')].map((x) => x.dataset.k));
@@ -74,7 +74,24 @@ export function hubVista({ api, texto = '', consultar }) {
       h('p', { class: 'ln hub-estados' }, chip(`En curso · ${l.en_curso?.length ?? 0}`, l.en_curso?.length ? 'ask' : 'idle'), ' ', chip(`Incorporadas · ${l.incorporadas.length}`, 'ok'), ' ', chip(`Descartadas · ${l.descartadas.length}`)),
       l.incorporadas.length || l.descartadas.length ? h('details', { class: 'fold', 'data-k': 'hub-evaluadas' }, h('summary', {}, 'Ver lo ya evaluado'),
         l.incorporadas.length ? [h('h4', {}, 'Incorporadas'), h('ul', { class: 'hub-lista' }, l.incorporadas.map(fila))] : null,
-        l.descartadas.length ? [h('h4', {}, 'Descartadas'), h('ul', { class: 'hub-lista' }, l.descartadas.map(fila))] : null) : null);
+        l.descartadas.length ? [h('h4', {}, 'Descartadas'), h('ul', { class: 'hub-lista' }, l.descartadas.map(fila))] : null) : null,
+      catalogo(l.catalogo));
+  }
+  // 16-12: TODO lo investigado (registro único de CEOPadre, también lo descartado), filtrado por lo escrito arriba y por decisión.
+  const TONO = { INTEGRAR: 'ok', ADAPTAR: 'ok', PROBAR: 'ask', SUSTITUIR: 'ask', FUTURO: 'ask' };
+  function catalogo(c) {
+    if (!c?.total) return null;
+    const filtros = h('div', { class: 'hub-filtros', role: 'group', 'aria-label': 'Filtrar lo investigado por decisión' },
+      [['', `Todas · ${Object.values(c.por_decision).reduce((a, b) => a + b, 0)}`], ...Object.entries(c.por_decision).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, `${k.replace('_', ' ')} · ${n}`])]
+        .map(([k, t]) => h('button', { type: 'button', class: 'btn ghost small', 'aria-pressed': String(k === c.decision), onclick: () => { decision = k; void cargar(); } }, t)));
+    const ficha = (f) => h('li', {}, h('b', {}, f.nombre), ' ', chip(f.decision.replace('_', ' '), TONO[f.decision] || 'idle'), f.caducada ? [' ', chip('caducada')] : null,
+      f.resumen ? h('div', { class: 'small' }, f.resumen) : null,
+      f.utilidad ? h('div', { class: 'small muted' }, `Utilidad: ${f.utilidad}`) : null,
+      f.reconsiderar ? h('div', { class: 'small' }, `Reconsiderar si: ${f.reconsiderar}`) : null,
+      h('small', { class: 'muted' }, [f.proyectos ? `${f.proyectos} · ` : '', f.fecha, ' · '],
+        /^https?:\/\//.test(f.url) ? h('a', { class: 'hub-url', href: f.url, target: '_blank', rel: 'noopener noreferrer' }, f.url) : null));
+    return h('details', { class: 'fold', 'data-k': 'hub-catalogo' }, h('summary', {}, `Catálogo de lo investigado (${c.items.length} de ${c.total})`), filtros,
+      c.items.length ? h('ul', { class: 'hub-lista' }, c.items.map(ficha)) : h('p', { class: 'empty' }, 'Nada investigado coincide con esto.'));
   }
   function historial(xs) {
     return h('details', { class: 'fold hub-sec', 'data-k': 'hub-historial' }, h('summary', {}, `Historial de consultas al HUB (${xs?.length || 0})`),

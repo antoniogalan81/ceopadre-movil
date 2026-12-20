@@ -126,6 +126,15 @@
         <div class="zone-head"><h2 id="h-wait">Seguimiento automático</h2><span class="count" id="n-wait">0</span><span class="conds" id="conds"></span></div>
         <div id="esperando" class="waits-list"></div>
       </section>
+
+      <!-- TODOS LOS PROYECTOS: plegado; se abre desde «Proyectos y agentes» o la pestaña Proyectos. 20-12 (Antonio): justo
+           debajo de «Seguimiento automático», dentro de la columna principal. Fuera de la rejilla esperaba a la columna lateral
+           (más alta) y dejaba un gran hueco vacío encima; en el móvil quedaba detrás de todas las tarjetas de resumen. -->
+      <details class="z-projects" id="z-projects">
+        <summary><h2 id="h-espera">Todos los proyectos</h2><span class="count" id="n-espera">0</span></summary>
+        <div id="espera" class="tiles"></div>
+        <div id="idle" class="idle-row"></div>
+      </details>
     </div>
 
     <aside class="home-side" aria-label="Resumen">
@@ -140,12 +149,6 @@
     </aside>
   </div>
 
-  <!-- TODOS LOS PROYECTOS: plegado; se abre desde «Proyectos y agentes» o la pestaña Proyectos. -->
-  <details class="z-projects" id="z-projects">
-    <summary><h2 id="h-espera">Todos los proyectos</h2><span class="count" id="n-espera">0</span></summary>
-    <div id="espera" class="tiles"></div>
-    <div id="idle" class="idle-row"></div>
-  </details>
   <p class="empty" id="empty" hidden>Todavía no hay proyectos. Abre <b>Más</b> y pulsa <b>+ Nuevo proyecto</b> o <b>Vincular carpeta</b>.</p>
 </section>
 

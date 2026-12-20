@@ -61,7 +61,7 @@ const chip = (label, tone) => h('span', { class: `a-chip t-${tone}` }, label);
 const corto = (s, n = 140) => { const t = claro(String(s || '').split('\n')[0]); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange = () => {}, consultar = null }) {
-  let mode = null, list = [], viewing = null, sig = '', timer = null, huella = null;
+  let mode = null, list = [], viewing = null, sig = '', timer = null, huella = null, proyectos2 = [];
   const projects = () => data().proyectos || [];
   const online = () => data().pc?.online !== false;
   const cmd = (op, params, okMsg, btn) => run(op, params, okMsg, btn);
@@ -69,7 +69,7 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
   async function load() {
     // Con la huella de la última lista, el PC sólo responde «igual» si nada cambió (no vuelven ~300 KB cada 8 s).
     const r = await api.cmd('negocio.lista', huella ? { huella } : {});
-    if (r?.ok && !r.data.igual) { list = r.data.objetivos; huella = r.data.huella || null; }
+    if (r?.ok && !r.data.igual) { list = r.data.objetivos; proyectos2 = r.data.proyectos2 || []; huella = r.data.huella || null; }
     if (viewing) { const v = await api.cmd('negocio.ver', { id: viewing.id }); if (v?.ok) viewing = v.data; }
     paint();
   }
@@ -141,7 +141,10 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
     if (!r) return;
     // 20-11: una pregunta no crea un objetivo: la contesta el CEO en «Consultar» (sin diagnóstico ni trabajo).
     if (consultar && esPreguntaSimple(r.texto)) { borradorCrear = null; toast('Es una pregunta: te contesta el CEO directamente, sin crear un objetivo', 'ok'); consultar(r.texto); return; }
-    if (await after(cmd('negocio.crear', { texto: r.texto, modo: r.modo, proyectos: r.modo === 'MANUAL' ? r.proyectos : [] }, 'Creado: el CEO se organiza', btn))) borradorCrear = null;
+    if (await after(cmd('negocio.crear', { texto: r.texto, modo: r.modo, proyectos: r.modo === 'MANUAL' ? r.proyectos : [] }, 'Creado: el CEO se organiza', btn))) { borradorCrear = null; return; }
+    // 20-12 (GEST7 #491): si no se pudo crear (falta el proyecto o su empresa: lo dice el aviso), al volver a pulsar «Nuevo objetivo»
+    // la ventana trae TU texto con los proyectos que nombra ya marcados, para corregir sólo eso; antes había que reescribirlo.
+    borradorCrear = { texto: r.texto, modo: 'MANUAL', elegidos: r.modo === 'MANUAL' && r.proyectos.length ? r.proyectos : proyectosEn(r.texto, projects()) };
   }
   async function editarObjetivo(o, btn) {
     const r = await ventanaObjetivo({ titulo: 'Modificar el objetivo', ok: 'Guardar', texto: o.texto, modo: o.seleccion?.modo || 'MANUAL', elegidos: (o.seleccion?.elegidos || []).map((x) => x.id) });
@@ -327,6 +330,13 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
       accion: { txt: necesita ? 'Resolver' : 'Ver', on: abrir, cls: necesita ? 'primary' : 'ghost' } });
   }
 
+  function card2(t) {
+    const abrir = () => window.dispatchEvent(new CustomEvent('ceo:abrir', { detail: { ref: `trabajo:${t.trabajo}` } }));
+    return miniTarjeta({ id: `trabajo2-${t.trabajo}`, ctx: { tipo: 'trabajo', id: t.trabajo, titulo: t.titulo }, titulo: t.titulo, clase: 'obj-mini', abrir,
+      estado: [t.estado_texto, t.tono], sub: t.proyecto_nombre, desc: t.ahora ? corto(t.ahora, 160) : '',
+      accion: { txt: 'Consultar', on: abrir, cls: 'ghost' } });
+  }
+
   // ------------------------------------------------------------ acciones
   async function instruir(o, btn) {
     const r = await ask({ title: 'Nueva instrucción o cambio de estrategia', help: 'Llega YA a los trabajos en marcha (la incorporan sin empezar de cero) y el CEO replanifica: verás qué ha entendido en «Último cambio entendido». Si algo en marcha queda contradicho, lo para sin perder lo hecho.', ok: 'Enviar', fields: [{ name: 'texto', label: 'Instrucción', type: 'textarea' }] });
@@ -458,7 +468,7 @@ Elige qué hacer:`,
   function paint(force = false) {
     paintTop();
     if (!mode) return;
-    const s = JSON.stringify([mode, list, viewing]) + online();
+    const s = JSON.stringify([mode, list, proyectos2, viewing]) + online();
     // No se repinta con una ventana o un menú abiertos (se perdería lo que escribes o miras).
     if (!force && (s === sig || document.querySelector('dialog[open]:not(#mama-panel), #p-negocio details.a-more[open]'))) return;
     sig = s;
@@ -466,11 +476,13 @@ Elige qué hacer:`,
     const abiertos = new Set([...document.querySelectorAll('#n-body details[open] > summary')].map((x) => x.textContent));
     document.getElementById('n-title').textContent = mode === 'one' ? viewing.titulo : 'Objetivos';
     { const ds = document.getElementById('p-negocio').dataset; if (mode === 'one') Object.assign(ds, { mamaObjetivo: viewing.id, mamaTitulo: viewing.titulo }); else { delete ds.mamaObjetivo; delete ds.mamaTitulo; } } // T-A
-    document.getElementById('n-sub').textContent = mode === 'list' ? `${list.filter((o) => !CLOSED.includes(o.estado)).length} abiertos · ${online() ? 'PC conectado' : 'PC desconectado'}` : '';
+    document.getElementById('n-sub').textContent = mode === 'list' ? `${list.filter((o) => !CLOSED.includes(o.estado)).length + proyectos2.length} abiertos · ${online() ? 'PC conectado' : 'PC desconectado'}` : '';
     const abiertosL = list.filter((o) => !CLOSED.includes(o.estado)), cerradosL = list.filter((o) => CLOSED.includes(o.estado));
     document.getElementById('n-body').replaceChildren(...(mode === 'one' ? one() : [
       h('div', { class: 'ag-bar' }, h('button', { class: 'btn primary', type: 'button', disabled: !online(), onclick: (e) => crear(e.currentTarget) }, '+ Nuevo objetivo')),
-      abiertosL.length ? h('div', { class: 'ag-grid' }, abiertosL.map(card)) : h('p', { class: 'empty' }, 'Escribe el resultado que quieres conseguir («Quiero conseguir clientes para GEST7 mediante redes sociales») y el CEO se organiza y trabaja solo.'),
+      abiertosL.length ? h('div', { class: 'ag-grid' }, abiertosL.map(card)) : proyectos2.length ? null : h('p', { class: 'empty' }, 'Escribe el resultado que quieres conseguir («Quiero conseguir clientes para GEST7 mediante redes sociales») y el CEO se organiza y trabaja solo.'),
+      // 20-12: los objetivos de un proyecto (CEOPadre 2.0) también se ven aquí, con su estado real; «Consultar» abre su conversación.
+      proyectos2.length ? [h('h2', { class: 'lbl' }, `Objetivos de proyecto (${proyectos2.length})`), h('div', { class: 'ag-grid' }, proyectos2.map(card2))] : null,
       cerradosL.length ? h('details', { class: 'fold' }, h('summary', {}, `Terminados o cancelados (${cerradosL.length})`), h('div', { class: 'ag-grid' }, cerradosL.map(card))) : null,
     ]).flat(Infinity).filter(Boolean));
     for (const d of document.querySelectorAll('#n-body details')) if (abiertos.has(d.querySelector(':scope > summary')?.textContent)) d.open = true;

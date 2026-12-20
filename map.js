@@ -128,18 +128,24 @@ export function proposals(m, decide, consult = null, copy = null) {
 }
 
 /** DECISIONES PENDIENTES de un proyecto: preguntas que sólo contesta Antonio: ✎ responder, ⏱ posponer, ? preguntar a Codex. */
-export function pendingDecisions(list, { answer, postpone, consult = null, alternativa = null, copy = null }, title = true) {
+export function pendingDecisions(list, { answer, postpone, consult = null, alternativa = null, copy = null, aprobar = null, rechazar = null }, title = true) {
   if (!list?.length) return null;
+  // 20-12: las de un objetivo de 2.0 (`nucleo`, id P<n>) se contestan con sus órdenes: una pregunta abierta, ✎; lo que se aprueba
+  // (ACTUACION, ENTRADA, PRESUPUESTO…), ✓/✕. Consultar y copiar son del canon: no se ofrecen para ellas.
+  const aprueba = (d) => d.nucleo && d.tipo && d.tipo !== 'DECISION' && aprobar && rechazar;
   return h('div', { class: 'dec-pend' }, title ? lbl(`DECISIONES PENDIENTES (${list.length})`) : null,
-    h('ul', { class: 'mlist' }, list.map((d) => h('li', { class: 'dec-item', 'data-ref': d.ref || null, ...marca({ tipo: 'decision', id: d.ref, version: d.version, titulo: d.pregunta, acciones: ['decision.responder', 'decision.posponer'] }) },
-      h('p', {}, '• ', d.pregunta),
+    h('ul', { class: 'mlist' }, list.map((d) => h('li', { class: 'dec-item', 'data-ref': d.ref || null, ...marca({ tipo: 'decision', id: d.ref, version: d.version || d.huella, titulo: d.pregunta, acciones: aprueba(d) ? ['trabajo.aprobar', 'trabajo.rechazar'] : ['decision.responder', 'decision.posponer'] }) },
+      h('p', {}, '• ', d.nucleo ? h('b', {}, `${d.id} · `) : null, d.pregunta),
+      d.nucleo && d.motivo ? h('p', { class: 'small' }, d.motivo) : null,
+      d.nucleo && d.recomendacion ? h('p', { class: 'small muted' }, `Recomienda: ${d.recomendacion}`) : null,
       explica(d.consejo, 'pregunta') || advice(d.consejo),
       h('div', { class: 'dec-btns', role: 'group', 'aria-label': 'Decidir' },
-        dbtn('✎', 'Responder', (e) => answer(d, e.currentTarget), 'yes'),
+        aprueba(d) ? [dbtn('✓', 'Aprobar', (e) => aprobar(d, e.currentTarget), 'yes'), dbtn('✕', 'Rechazar', (e) => rechazar(d, e.currentTarget), 'no')]
+          : dbtn('✎', 'Responder', (e) => answer(d, e.currentTarget), 'yes'),
         alternativa && d.consejo?.alternativa && d.version ? dbtn('↺', `Responder: ${d.consejo.alternativa.etiqueta}`, (e) => alternativa(d, e.currentTarget), 'alt rec') : null,
-        consult && d.ref ? dbtn('?', 'Consultar', (e) => consult(d.ref, e.currentTarget), 'ask') : null),
+        consult && d.ref && !d.nucleo ? dbtn('?', 'Consultar', (e) => consult(d.ref, e.currentTarget), 'ask') : null),
       // Una pregunta abierta: «otra instrucción» ES responder (✎), así que aquí sólo copiar y posponer.
-      comunes({ copy: copy && d.ref ? (b) => copy(d.ref, b) : null, posponer: (b) => postpone(d, b) })))));
+      comunes({ copy: copy && d.ref && !d.nucleo ? (b) => copy(d.ref, b) : null, ...(aprueba(d) ? {} : { posponer: (b) => postpone(d, b) }) })))));
 }
 
 /** Vista de 20 segundos: qué queremos, dónde estamos, qué sigue y qué no se toca. */

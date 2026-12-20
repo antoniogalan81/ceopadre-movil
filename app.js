@@ -1440,7 +1440,14 @@ function decisionHandlers(p) {
         fields: [{ name: 'respuesta', label: 'Tu decisión', type: 'textarea', value: texto || d.consejo?.responder?.texto || '', placeholder: 'Escribe la respuesta tal como quieres que la sigan Codex y Claude' }] });
       if (r?.respuesta) await run('decision.responder', { proyecto: p.id, id: d.id, respuesta: r.respuesta }, 'Respuesta enviada', b);
     },
-    postpone: (d, b) => run('decision.posponer', { proyecto: p.id, id: d.id, dias: 7 }, 'Pospuesta 7 días', b),
+    // 20-12: una de 2.0 (P<n>) se pospone por horas (su orden no conoce «dias»).
+    postpone: (d, b) => run('decision.posponer', d.nucleo ? { id: d.id, horas: 24 * 7 } : { proyecto: p.id, id: d.id, dias: 7 }, 'Pospuesta 7 días', b),
+    // 20-12: lo que se aprueba de un objetivo de 2.0 (ACTUACION, ENTRADA…), esa pregunta exacta y con la huella que se vio.
+    aprobar: (d, b) => run('trabajo.aprobar', { trabajo: d.trabajo, id: d.id, huella: d.huella }, 'Aprobado', b),
+    async rechazar(d, b) {
+      const r = await ask({ title: `Rechazar · ${p.nombre}`, help: d.pregunta, ok: 'Rechazar', fields: [{ name: 'motivo', label: 'Motivo (opcional)', type: 'textarea' }] });
+      if (r) await run('trabajo.rechazar', { trabajo: d.trabajo, id: d.id, motivo: r.motivo || '' }, 'Rechazado', b);
+    },
     consult: (ref, b) => actions.consult(p, ref, b),
   };
   return hs;
@@ -1891,6 +1898,8 @@ async function enviarCeo(texto) {
   const t = String(texto || '').trim();
   if (!t) return;
   if (!ceo.conv) { toast('Aún se está abriendo la conversación: envíalo en un momento (tu texto sigue en la caja)'); return; } // en el móvil tarda 1-2 s
+  // 20-12 (#488): nunca se recorta; pasado el límite práctico se avisa ANTES de enviar y el texto sigue en la caja.
+  if (t.length > PROMPT_LIMIT) { toast(`Tu mensaje tiene ${t.length.toLocaleString('es-ES')} caracteres y supera el límite práctico (${PROMPT_LIMIT.toLocaleString('es-ES')}). No se ha enviado nada: divídelo o guárdalo en un documento y escribe aquí su ruta.`, 'bad'); return; }
   // T37 (RI4888): el mensaje y su estado se ven YA. En la PWA la orden viaja por la cola del PC (hasta segundos): «Enviando…» →
   // «Guardada» (cola durable, ceo_orden) → «Recibida» (el PC la aceptó). Si no se pudo enviar, se retira y el texto vuelve a la caja.
   const antes = ceo.conv, destino = ceo.destino;

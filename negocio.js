@@ -86,25 +86,22 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
   const B = (txt, on, cls = 'ghost', extra = {}) => h('button', { class: `btn ${cls} small`, type: 'button', onclick: (e) => on(e.currentTarget), ...extra }, txt);
 
   // ------------------------------------------------------------ crear / editar (una sola ventana sencilla)
-  // Qué quieres conseguir · proyectos (el CEO los identifica, por defecto, o los eliges con búsqueda) · Crear. Lo escrito
-  // se conserva si la ventana se cierra sin crear (fuera, Escape o Volver).
+  // Qué quieres conseguir · proyecto (se marcan solos los que nombras; si no, los eliges con búsqueda) · Crear. Lo escrito
+  // se conserva si la ventana se cierra sin crear (fuera, Escape o Volver). 23-12: fuera «Que el CEO los identifique»: siempre fallaba.
   let borradorCrear = null;
-  function ventanaObjetivo({ titulo, ok, texto = '', modo = 'AUTO', elegidos = [] }) {
+  function ventanaObjetivo({ titulo, ok, texto = '', elegidos = [] }) {
     return new Promise((resolve) => {
       const ps = [...projects()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
       const sel = new Set(elegidos);
       const dlg = h('dialog', { class: 'sheet obj-new', 'aria-labelledby': 'obj-new-t' });
       const ta = h('textarea', { rows: 4, placeholder: 'Quiero conseguir clientes para GEST7 mediante redes sociales', 'aria-label': 'Qué quieres conseguir' });
       ta.value = texto;
-      const radio = (v, label, help) => { const r = h('input', { type: 'radio', name: 'obj-modo', value: v, checked: modo === v }); r.addEventListener('change', () => { modo = v; pintar(); });
-        return h('label', { class: 'obj-modo' }, r, h('span', {}, h('b', {}, label), h('small', { class: 'muted' }, help))); };
       const buscar = h('input', { type: 'search', placeholder: 'Buscar proyecto', 'aria-label': 'Buscar proyecto' });
       const lista = h('div', { class: 'obj-proys', role: 'group', 'aria-label': 'Proyectos' });
       const cuenta = h('p', { class: 'muted small', 'aria-live': 'polite' });
       const zona = h('div', { class: 'obj-manual' }, buscar, lista, cuenta);
       const crearB = h('button', { class: 'btn primary', type: 'button' }, ok);
       const pintar = () => {
-        zona.hidden = modo !== 'MANUAL';
         const q = buscar.value.trim().toLowerCase();
         // Al escribir el objetivo se marcan solos los proyectos que nombra (sólo si aún no has elegido ninguno).
         lista.replaceChildren(...ps.filter((p) => !q || p.nombre.toLowerCase().includes(q) || sel.has(p.id)).map((p) => {
@@ -112,21 +109,19 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
           c.addEventListener('change', () => { if (c.checked) sel.add(p.id); else sel.delete(p.id); pintar(); });
           return h('label', { class: 'check obj-proy' }, c, ' ', p.nombre);
         }));
-        cuenta.textContent = sel.size ? `${sel.size} elegido${sel.size === 1 ? '' : 's'}: dan contexto inicial; el CEO puede sumar otros si los necesita.` : 'Elige uno o varios.';
-        crearB.disabled = ta.value.trim().length < 10 || (modo === 'MANUAL' && !sel.size);
+        cuenta.textContent = sel.size ? `${sel.size} elegido${sel.size === 1 ? '' : 's'}: el primero dirige el objetivo; los demás dan contexto.` : 'Elige uno o varios.';
+        crearB.disabled = ta.value.trim().length < 10 || !sel.size;
       };
-      ta.addEventListener('input', () => { if (modo === 'MANUAL' && !sel.size) for (const id of proyectosEn(ta.value, ps)) sel.add(id); pintar(); });
+      ta.addEventListener('input', () => { if (!sel.size) for (const id of proyectosEn(ta.value, ps)) sel.add(id); pintar(); });
       buscar.addEventListener('input', pintar);
       let hecho = false;
       const fin = (v) => { hecho = true; if (dlg.open) dlg.close(); dlg.remove(); resolve(v); };
-      crearB.addEventListener('click', () => fin({ texto: ta.value.trim(), modo, proyectos: [...sel] }));
-      dlg.addEventListener('close', () => { if (!hecho) { borradorCrear = { texto: ta.value, modo, elegidos: [...sel] }; dlg.remove(); resolve(null); } });
+      crearB.addEventListener('click', () => fin({ texto: ta.value.trim(), proyectos: [...sel] }));
+      dlg.addEventListener('close', () => { if (!hecho) { borradorCrear = { texto: ta.value, elegidos: [...sel] }; dlg.remove(); resolve(null); } });
       dlg.append(h('h2', { id: 'obj-new-t' }, titulo),
         h('label', { class: 'field' }, h('span', { class: 'obj-q' }, 'QUÉ QUIERES CONSEGUIR'), ta,
           h('small', { class: 'muted' }, 'El resultado, no la tarea. No hace falta decir qué agentes ni programas usar.')),
-        h('fieldset', { class: 'obj-modos' }, h('legend', { class: 'obj-q' }, 'PROYECTOS IMPLICADOS'),
-          radio('AUTO', 'Que el CEO los identifique', 'Recomendado: mira el mapa de tus proyectos y el HUB y elige lo necesario.'),
-          radio('MANUAL', 'Elegirlos yo', 'Le dan contexto inicial y ahorran investigación; no le limitan.'), zona),
+        h('fieldset', { class: 'obj-modos' }, h('legend', { class: 'obj-q' }, 'EN QUÉ PROYECTO'), zona),
         h('p', { class: 'muted small' }, 'Al crearlo, el CEO investiga, prepara la hoja de ruta y empieza a trabajar solo. Sólo te pregunta lo imprescindible. Gasto 0 € y nada sale a terceros sin ti.'),
         h('div', { class: 'row' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => dlg.close() }, 'Volver'), crearB));
       document.body.append(dlg);
@@ -141,14 +136,14 @@ export function negocioUi({ api, ask, toast, show, data, run, viewText, onChange
     if (!r) return;
     // 20-11: una pregunta no crea un objetivo: la contesta el CEO en «Consultar» (sin diagnóstico ni trabajo).
     if (consultar && esPreguntaSimple(r.texto)) { borradorCrear = null; toast('Es una pregunta: te contesta el CEO directamente, sin crear un objetivo', 'ok'); consultar(r.texto); return; }
-    if (await after(cmd('negocio.crear', { texto: r.texto, modo: r.modo, proyectos: r.modo === 'MANUAL' ? r.proyectos : [] }, 'Creado: el CEO se organiza', btn))) { borradorCrear = null; return; }
+    if (await after(cmd('negocio.crear', { texto: r.texto, modo: 'MANUAL', proyectos: r.proyectos }, 'Creado: el CEO se organiza', btn))) { borradorCrear = null; return; }
     // 20-12 (GEST7 #491): si no se pudo crear (falta el proyecto o su empresa: lo dice el aviso), al volver a pulsar «Nuevo objetivo»
     // la ventana trae TU texto con los proyectos que nombra ya marcados, para corregir sólo eso; antes había que reescribirlo.
-    borradorCrear = { texto: r.texto, modo: 'MANUAL', elegidos: r.modo === 'MANUAL' && r.proyectos.length ? r.proyectos : proyectosEn(r.texto, projects()) };
+    borradorCrear = { texto: r.texto, elegidos: r.proyectos };
   }
   async function editarObjetivo(o, btn) {
-    const r = await ventanaObjetivo({ titulo: 'Modificar el objetivo', ok: 'Guardar', texto: o.texto, modo: o.seleccion?.modo || 'MANUAL', elegidos: (o.seleccion?.elegidos || []).map((x) => x.id) });
-    if (r) await after(cmd('negocio.editar', { id: o.id, texto: r.texto, modo: r.modo, proyectos: r.proyectos }, 'Guardado', btn));
+    const r = await ventanaObjetivo({ titulo: 'Modificar el objetivo', ok: 'Guardar', texto: o.texto, elegidos: (o.seleccion?.elegidos || []).map((x) => x.id) });
+    if (r) await after(cmd('negocio.editar', { id: o.id, texto: r.texto, modo: 'MANUAL', proyectos: r.proyectos }, 'Guardado', btn));
   }
 
   // ------------------------------------------------------------ piezas

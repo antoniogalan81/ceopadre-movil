@@ -429,10 +429,9 @@ function avisoVersionPintar(ui) {
   // T40 · LOTE: mientras llegan entregas seguidas de web/, no se pide nada: se agrupan en UNA publicación (src/ui-version.js).
   const agrupando = !txt && cambios.length && ui.lote && !ui.lote.listo;
   if (!txt && cambios.length) {
-    const que = Array.isArray(ui.relevantes) ? ` (${cambios.slice(0, 4).join(', ')}${cambios.length > 4 ? '…' : ''})` : '';
-    txt = agrupando ? `Cambios del móvil agrupándose${que}: se te pedirá una sola publicación a partir de las ${new Date(ui.lote.listo_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} si no llega otra entrega. «PUBLICAR YA» sólo si es urgente`
-      : LOCAL ? `El móvil no tiene los últimos cambios confirmados de la interfaz${que}. AUTORIZAR prepara la publicación en Dirección, con lo que cambia y sus pruebas`
-        : `Esta app aún no tiene los últimos cambios del PC${que}. AUTORIZAR prepara la publicación en Dirección (se aprueba con tu contraseña)`;
+    txt = agrupando ? `Hay mejoras para el móvil. Te pediré publicarlas todas juntas a partir de las ${new Date(ui.lote.listo_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`
+      : LOCAL ? `Hay mejoras para el móvil sin publicar. AUTORIZAR prepara la publicación en Dirección, con lo que cambia`
+        : `Esta app aún no tiene las últimas mejoras. AUTORIZAR prepara la publicación en Dirección (se aprueba con tu contraseña)`;
   }
   const clave = `${txt}|${ui.web}`;
   // Añadido #3 §8: si la publicación ya se te pide en Dirección (su tarjeta con la ficha), este aviso no la repite.
@@ -670,6 +669,8 @@ function logo(c, cls = '') {
 
 // ------------------------------------------------------------------ acciones
 
+/** Un proyecto sin empresa no puede recibir encargos: se dice antes de escribir nada, en todas las puertas. */
+const faltaEmpresa = (c) => { if (!c.sin_empresa) return false; view(`${c.nombre}: falta asignarle una empresa`, 'CEOPadre todavía no puede dirigir objetivos de este proyecto porque no sabe a qué empresa pertenece (de eso depende qué cuentas y datos puede usar). Di a cuál corresponde en la conversación con el CEO; mientras tanto puedes consultarlo, pero no darle objetivos.'); return true; };
 const actions = {
   pause: (c, b) => run('trabajo.pausar', { trabajo: c.trabajo }, 'Pausado', b),
   // CONTINUAR antes de la hora anunciada: el PC no llama a nadie y avisa; probar igualmente es decisión de Antonio.
@@ -703,7 +704,7 @@ const actions = {
     const d = info?.ok ? info.data : null;
     const dest = d?.destinatario;
     const corto = (x, n) => (x.length > n ? `${x.slice(0, n - 1)}…` : x);
-    const para = dest ? [h('span', {}, h('b', {}, 'Para: '), `${dest.proyecto} · ${corto(dest.objetivo, 80)}`),
+    const para = dest ? [h('span', {}, h('b', {}, 'Para: '), `${c.nombre} · ${corto(dest.objetivo, 80)}`),
       h('span', {}, h('b', {}, 'Ahora: '), corto(`${d.motivo} (lo atiende ${dest.ejecutor})`, 170))] : '';
     const r = await compose({ title: `Enviar instrucción ahora · ${c.nombre}`, ok: 'Enviar ahora', anadir: true, trabajo: c.trabajo, para });
     if (r && !(await run('objetivo.anadir', { trabajo: c.trabajo, texto: r.texto }, 'Instrucción guardada', b))) draft = r.texto;
@@ -732,6 +733,7 @@ const actions = {
   consult: (c, ref) => openCeo(`decision:${c.id}:${ref}`, { pregunta: '¿Qué recomiendas y por qué?' }),
   // Objetivo nuevo = sesión de Claude nueva y CEO AUTO por defecto.
   async goal(c, b) {
+    if (faltaEmpresa(c)) return;
     // Un objetivo nuevo es para un encargo INDEPENDIENTE: si ya hay uno vivo en el proyecto, se avisa (no se impide).
     const vivo = c.trabajo && !['LIBRE', 'TERMINADO', 'CANCELADO'].includes(c.estado);
     if (vivo && !(await ask({ title: `${c.nombre} ya tiene un objetivo en marcha`, ok: 'Sí, es un encargo independiente',
@@ -940,6 +942,7 @@ function waitCard(x) {
       h('dt', {}, 'Qué hará después'), h('dd', {}, hum.luego),
       e?.cada_s ? [h('dt', {}, 'Última comprobación'), h('dd', {}, `${e.comprobada ? ago(e.comprobada) : 'aún no'}${e.error ? ' · no se pudo comprobar' : ' · todavía no se cumple'} · se mira cada ${Math.round(e.cada_s / 60) || 1} min${hasta ? ` hasta el ${hasta}` : ''}`)] : null,
       h('dt', {}, '¿Te necesita?'), h('dd', {}, tuya ? 'Sí: es algo que sólo puedes hacer tú.' : 'No: CEOPadre lo comprueba solo y continúa cuando se cumpla.')),
+    e?.tecnico ? h('details', { class: 'muted' }, h('summary', {}, 'Detalle técnico'), h('code', {}, e.tecnico)) : null,
     x.trabajo === c.trabajo && c.anadidos ? ordenLinea(c) : null,
     h('div', { class: 'row' },
       h('button', { class: 'btn primary small', type: 'button', onclick: (ev) => actions.add(cj, ev.currentTarget) }, 'Enviar instrucción ahora'),
@@ -953,7 +956,7 @@ function waitCard(x) {
 const cancelarEste = (c, x, cls = 'btn ghost small danger') => h('button', { class: cls, type: 'button',
   onclick: (ev) => actions.cancel({ ...c, trabajo: x.trabajo, objetivo: x.objetivo }, ev.currentTarget, x.trabajo, (x.esperas || []).some((w) => w.monitor)) }, 'Cancelar objetivo');
 
-// Qué es cada condición vigilada (src/clase-trabajo.js naturalezaEspera), en el orden en que interesa.
+// Qué es cada condición vigilada (columna espera.naturaleza), en el orden en que interesa.
 const NATURALEZA = { EVENTO: 'Eventos externos vigilados', VERIFICACION: 'Verificaciones de criterios con uso real', COMPROBACION: 'Comprobaciones técnicas' };
 /** Filas de «Seguimiento automático»: una por condición (o por grupo de trabajos con la misma), su naturaleza y su tarjeta. */
 function seguimiento(filas) {
@@ -1405,9 +1408,7 @@ function paintTabs(inboxN, negNeed) {
   badge('negocio', negNeed);
 }
 
-// CONDICIONES EN ESPERA (vista global, plegada por defecto): cada condición completa con su COPIAR, y COPIAR TODAS.
-// Sale de las mismas tarjetas que se acaban de pintar; sólo se repinta si cambia algo (no rompe una selección ni el foco).
-let condOpen = false, condSig = null;
+let condSig = null; // sólo se repinta si cambia algo (no rompe una selección ni el foco)
 async function copyCond(text, b) {
   b.disabled = true;
   try {
@@ -1610,15 +1611,15 @@ function consumoInforme(c, horas) {
   if (!c) return null;
   const M = (n) => `${fmt(n)} M`;
   const li = (txt) => h('li', {}, txt);
-  const n = (k, palabra) => `${k} ${palabra}${k === 1 ? '' : 's'}`;
   return h('details', { class: 'fold inf-consumo', 'data-k': 'inf-consumo' },
     h('summary', {}, `📊 Consumo de IA (${horas} h): ${c.millones_por_terminado != null ? `${M(c.millones_por_terminado)} tokens por trabajo terminado (${c.terminados})` : 'ningún trabajo terminado'}`),
     h('ul', { class: 'kv' },
-      ...c.por_quien.map((f) => li(`${f.quien}: ${M(f.millones_entrada)} tokens de entrada (${f.pct} %) · ${fmt(f.miles_salida)} mil de salida · ${n(f.rondas, 'ronda')}${f.fallidas ? ` · ${n(f.fallidas, 'fallida')} (${M(f.millones_en_fallidas)})` : ''}${f.sin_dato ? ` · ${f.sin_dato} sin dato` : ''}`)),
-      li(`Mediana por ronda de trabajador: ${M(c.mediana_ronda_millones)} tokens`),
-      c.proyectos.length ? li(`Más consumo: ${c.proyectos.map((p) => `${p.proyecto} ${M(p.millones)} (${n(p.rondas, 'ronda')})`).join(' · ')}`) : null,
-      c.desviaciones.length ? li(`Rondas >3× la mediana: ${c.desviaciones.map((d) => `${d.proyecto} ronda ${d.ronda} ${M(d.millones)} (${d.veces_mediana}×)`).join(' · ')}`) : null,
-      ...Object.entries(c.por_perfil).map(([k, v]) => li(`Perfil ${k}: ${M(v.millones_por_ronda)} tokens por ronda (${n(v.rondas, 'ronda')}; ${v.corregir} CORREGIR, ${v.ampliar} ampliar)`))),
+      ...c.por_quien.map((f) => li(`${f.quien}: ${M(f.millones_nuevos)} tokens nuevos (${f.pct} %) · ${M(f.millones_cache)} de caché · ${fmt(f.miles_salida)} mil de salida · ${f.llamadas} llamadas${f.relevos ? ` · ${f.relevos} por relevo` : ''}`)),
+      ...c.motores.map((m) => li(`Trabajos de ${m.motor}: ${m.aceptados} de ${m.ejecutados} aceptados`)),
+      li(`Auditor: ${c.auditor.aprobadas} aprobadas · ${c.auditor.rechazadas} rechazadas${c.auditor.sin_hacer ? ` · ${c.auditor.sin_hacer} sin poder hacerse` : ''}`),
+      li(`Objetivos: ${c.objetivos.conseguidos} conseguidos${c.objetivos.reabiertos ? ` · ${c.objetivos.reabiertos} reabiertos` : ''}`),
+      li(`Antonio: ${c.antonio.ordenes} órdenes · ${c.antonio.preguntas} preguntas recibidas`),
+      c.proyectos.length ? li(`Más consumo: ${c.proyectos.map((p) => `${p.proyecto} ${M(p.millones)}`).join(' · ')}`) : null),
     h('small', { class: 'muted' }, `Medido: ${c.medido}.`));
 }
 // CONSULTAR AL CEO: una conversación persistente por elemento (decisión, proyecto, objetivo, trabajo, espera, agente o
@@ -1726,7 +1727,6 @@ async function copiarConsulta(ref, b, { id = null, conversacion = false } = {}) 
   if (await copiar(r.data.texto)) { toast('Copiado: pégalo en ChatGPT o donde quieras'); if (b) { const t = b.textContent; b.textContent = '✓ Copiado'; setTimeout(() => { b.textContent = t; }, 1800); } }
   else { await ask({ title: 'Copia este texto', help: 'Tu navegador no deja copiar solo: selecciónalo y cópialo.', fields: [{ name: 't', label: 'Consulta', type: 'textarea', value: r.data.texto }], ok: 'Cerrar' }); }
 }
-const copiarBtn = (ref) => h('button', { class: 'link copiar', type: 'button', title: 'Copia el asunto entero (sin datos sensibles) para consultarlo fuera', onclick: (e) => copiarConsulta(ref, e.currentTarget) }, '📋 Copiar consulta');
 /** QUÉ SE DECIDE, qué hace cada botón y qué recomienda el CEO, sin salir de la conversación. */
 function ceoDecision(c) {
   const d = c.decision;
@@ -2385,6 +2385,7 @@ function direccionPanel(c, d) {
   const prio = rev?.prioridades?.[0];
   // «Continúa con la siguiente prioridad»: la primera de la última revisión, o que el CEO la deduzca del mapa y la revisión.
   const seguir = async (b) => {
+    if (faltaEmpresa(c)) return;
     const texto = prio ? prio.objetivo : 'Continúa con la siguiente prioridad de este proyecto según su mapa, lo pendiente y su última revisión. Antes de empezar, comprueba el estado real; verifica cada paso y no repitas lo ya hecho.';
     const ok = await ask({ title: 'Continuar con la siguiente prioridad', ok: 'Continuar', help: `${prio ? `Según la última revisión: «${prio.objetivo.slice(0, 300)}».` : 'El CEO elegirá la siguiente prioridad a partir del mapa y la última revisión.'}${vivo ? ' Ya hay un objetivo en marcha: éste esperará en cola.' : ''}` });
     if (ok) await run('objetivo.iniciar', { proyecto: c.id, texto }, 'Objetivo lanzado', b);

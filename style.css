@@ -1393,10 +1393,6 @@ dialog.obj-new { padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); wi
 .obj-new textarea { width: 100%; font: inherit; }
 .obj-q { font-size: 12px; font-weight: 800; letter-spacing: .05em; color: var(--ink-2); }
 .obj-modos { border: 0; padding: 0; margin: 12px 0 6px; display: grid; gap: 8px; }
-.obj-modo { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
-.obj-modo:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.obj-modo input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
-.obj-modo span { display: grid; gap: 2px; }
 .obj-manual { display: grid; gap: 8px; }
 .obj-manual input[type=search] { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: var(--paper); color: var(--ink); }
 .obj-proys { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 2px 10px; max-height: 38vh; overflow: auto; padding: 4px 2px; }
@@ -1634,6 +1630,8 @@ body:has(#p-mama:not([hidden])) .ceo-fab { display: none; }
    va encima de sus botones en vez de una palabra por línea. */
 .update.ui-aviso { flex-wrap: wrap; }
 .update.ui-aviso span { flex: 1 1 16rem; }
+/* 23-12: con left:50% el aviso se encogía a media pantalla y tapaba el detalle del proyecto en un móvil de 360 px. */
+@media (max-width: 760px) { .update.ui-aviso { left: 12px; right: 12px; transform: none; max-width: none; } .update.ui-aviso span { flex: 1 1 100%; } }
 @media (max-width: 760px) { body { padding-bottom: calc(80px + 76px + env(safe-area-inset-bottom) + var(--aviso-h, 0px)); }
   html { scroll-padding-bottom: calc(80px + 76px + env(safe-area-inset-bottom) + var(--aviso-h, 0px)); } } /* foco y scrollIntoView quedan por encima de la barra inferior y del botón del CEO */
 /* PC estrecho: la lista se acorta para que la caja de escribir quepa en la primera vista, sobre la barra inferior y el aviso. */
@@ -1739,3 +1737,4 @@ button.count:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2p
   dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > .ceo-form { grid-row: 5; }
   dialog.trabajo.ceo-chat .ceo-body:has(> #ceo-dec:not(:empty)) > .ceo-nota { grid-row: 6; }
 }
+.wait-card details code { white-space: pre-wrap; overflow-wrap: anywhere; }

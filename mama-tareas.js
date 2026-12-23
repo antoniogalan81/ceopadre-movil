@@ -35,17 +35,18 @@ export function tareasUi({ api, toast }) {
 
   async function operar(o, quien) {
     const r = await api.cmd('mama.tareas.operar', { id: crypto.randomUUID(), op: o });
-    if (!r?.ok) { toast(r?.error || 'No se pudo', 'bad'); return; }
+    if (!r?.ok) { toast(r?.error || 'No se pudo', 'bad'); return false; }
     const x = r.data;
     if (x.estado === 'ENCOLADA') toast(`${quien}: enviado a FocoGravital; se confirma al comprobarlo`, 'ok');
     else toast(`${quien}: NO hecho — ${x.texto || x.estado}`, 'bad');
     seguir();
+    return x.estado === 'ENCOLADA';
   }
   async function crear(e) {
     e.preventDefault();
     const t = document.getElementById('mt-titulo'), f = document.getElementById('mt-fecha'), hh = document.getElementById('mt-hora');
     if (hh.value && !f.value) { toast('Para la hora hace falta la fecha', 'bad'); return; }
-    await operar(op('crear', { titulo: t.value.trim(), fecha: f.value, hora: hh.value }), `«${t.value.trim()}»`);
+    if (!await operar(op('crear', { titulo: t.value.trim(), fecha: f.value, hora: hh.value }), `«${t.value.trim()}»`)) return; // no se hizo: lo escrito se conserva
     t.value = ''; hh.value = '';
   }
 
@@ -79,7 +80,7 @@ export function tareasUi({ api, toast }) {
       h('form', { class: 'mt-mini', onsubmit: (e) => { e.preventDefault(); const f = e.target.elements; operar(op('posponer', { tarea: id, fecha: f.f.value, hora: f.h.value }), `Fecha de ${nombre}`); } },
         h('input', { name: 'f', type: 'date', required: true, value: t.fecha || '', 'aria-label': 'Fecha nueva' }), h('input', { name: 'h', type: 'time', value: t.hora || '', 'aria-label': 'Hora' }),
         h('button', { class: 'btn small', type: 'submit', disabled: !!p }, 'Cambiar fecha')),
-      h('form', { class: 'mt-mini', onsubmit: (e) => { e.preventDefault(); operar(op('nota', { tarea: id, texto: e.target.elements.n.value }), `Nota en ${nombre}`); e.target.reset(); } },
+      h('form', { class: 'mt-mini', onsubmit: async (e) => { e.preventDefault(); const f = e.target; if (await operar(op('nota', { tarea: id, texto: f.elements.n.value }), `Nota en ${nombre}`)) f.reset(); } },
         h('input', { name: 'n', required: true, maxlength: 2000, placeholder: 'Nota…', 'aria-label': 'Nota' }), h('button', { class: 'btn small', type: 'submit', disabled: !!p }, 'Añadir nota')),
       h('form', { class: 'mt-mini', onsubmit: (e) => { e.preventDefault(); operar(op('actualizar', { tarea: id, titulo: e.target.elements.t.value }), 'Renombrar'); } },
         h('input', { name: 't', required: true, maxlength: 200, value: t.titulo, 'aria-label': 'Título' }), h('button', { class: 'btn small', type: 'submit', disabled: !!p }, 'Renombrar')),

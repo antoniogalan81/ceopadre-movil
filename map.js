@@ -128,14 +128,17 @@ export function proposals(m, decide, consult = null, copy = null) {
 }
 
 /** DECISIONES PENDIENTES de un proyecto: preguntas que sólo contesta Antonio: ✎ responder, ⏱ posponer, ? preguntar a Codex. */
-export function pendingDecisions(list, { answer, postpone, consult = null, alternativa = null, copy = null, aprobar = null, rechazar = null }, title = true) {
+export function pendingDecisions(list, { answer, postpone, consult = null, alternativa = null, copy = null, aprobar = null, rechazar = null, cancelar = null }, title = true) {
   if (!list?.length) return null;
   // 20-12: las de un objetivo de 2.0 (`nucleo`, id P<n>) se contestan con sus órdenes: una pregunta abierta, ✎; lo que se aprueba
   // (ACTUACION, ENTRADA, PRESUPUESTO…), ✓/✕. Consultar y copiar son del canon: no se ofrecen para ellas.
   const aprueba = (d) => d.nucleo && d.tipo && d.tipo !== 'DECISION' && aprobar && rechazar;
   return h('div', { class: 'dec-pend' }, title ? lbl(`DECISIONES PENDIENTES (${list.length})`) : null,
     h('ul', { class: 'mlist' }, list.map((d) => h('li', { class: 'dec-item', 'data-ref': d.ref || null, ...marca({ tipo: 'decision', id: d.ref, version: d.version || d.huella, titulo: d.pregunta, acciones: aprueba(d) ? ['trabajo.aprobar', 'trabajo.rechazar'] : ['decision.responder', 'decision.posponer'] }) },
-      h('p', {}, '• ', d.nucleo ? h('b', {}, `${d.id} · `) : null, d.pregunta),
+      // Lo de 2.0: la pregunta a la vista; lo demás (qué dijo el auditor, programa y huella, texto que reenviar), al pulsar.
+      h('p', {}, '• ', d.nucleo ? h('b', {}, `${d.id} · `) : null, d.nucleo ? String(d.pregunta).split('\n')[0] : d.pregunta),
+      d.nucleo && /\n\s*\S/.test(d.pregunta) ? h('details', { class: 'prop-more', 'data-k': `preg-${d.id}` }, h('summary', {}, 'Detalles'),
+        String(d.pregunta).split('\n').slice(1).filter((x) => x.trim()).map((x) => h('p', { class: 'ln small' }, x))) : null,
       d.nucleo && d.motivo ? h('p', { class: 'small' }, d.motivo) : null,
       d.nucleo && d.recomendacion ? h('p', { class: 'small muted' }, `Recomienda: ${d.recomendacion}`) : null,
       explica(d.consejo, 'pregunta') || advice(d.consejo),
@@ -145,7 +148,8 @@ export function pendingDecisions(list, { answer, postpone, consult = null, alter
         alternativa && d.consejo?.alternativa && d.version ? dbtn('↺', `Responder: ${d.consejo.alternativa.etiqueta}`, (e) => alternativa(d, e.currentTarget), 'alt rec') : null,
         consult && d.ref && !d.nucleo ? dbtn('?', 'Consultar', (e) => consult(d.ref, e.currentTarget), 'ask') : null),
       // Una pregunta abierta: «otra instrucción» ES responder (✎), así que aquí sólo copiar y posponer.
-      comunes({ copy: copy && d.ref && !d.nucleo ? (b) => copy(d.ref, b) : null, ...(aprueba(d) ? {} : { posponer: (b) => postpone(d, b) }) })))));
+      comunes({ copy: copy && d.ref && !d.nucleo ? (b) => copy(d.ref, b) : null, ...(aprueba(d) ? {} : { posponer: (b) => postpone(d, b) }) }),
+      d.nucleo && cancelar ? h('button', { class: 'link', type: 'button', onclick: (e) => cancelar(d, e.currentTarget) }, 'Cancelar objetivo') : null))));
 }
 
 /** Vista de 20 segundos: qué queremos, dónde estamos, qué sigue y qué no se toca. */

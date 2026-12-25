@@ -318,6 +318,7 @@ function aplicarRuta() {
   if (q.get('trabajo') && irAObjetivo(q.get('trabajo'), q.get('proyecto'))) return;
   if (q.get('proyecto')) { const c = (data.proyectos || []).find((p) => p.id === q.get('proyecto')); if (c) { if (q.get('trabajo')) void irATrabajo(c.id, q.get('trabajo'), false); else actions.details(c, false); return; } }
   if (q.get('objetivo')) { nui?.openOne(q.get('objetivo')); return; }
+  if (!q.get('v') && location.hash.length > 1 && !$('#p-remote').hidden) return; // #videofactory/<id> ya abrió su panel: Inicio no lo tapa
   if (!q.get('ceo') || q.get('v')) goTab(q.get('v') || 'home', false);
 }
 /** T22 r9 · ACUSE DE APERTURA: sólo el toque de un aviso de Mama trae ?m=<id> (sw.js). ¿Estaba la app cerrada? Una ventana
@@ -1450,6 +1451,7 @@ function decisionHandlers(p) {
       if (r) await run('trabajo.rechazar', { trabajo: d.trabajo, id: d.id, motivo: r.motivo || '' }, 'Rechazado', b);
     },
     consult: (ref, b) => actions.consult(p, ref, b),
+    cancelar: (d, b) => actions.cancel({ ...p, trabajo: d.trabajo, objetivo: d.objetivo }, b, d.trabajo, false),
   };
   return hs;
 }

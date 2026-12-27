@@ -9,8 +9,9 @@
 import { h } from './dom.js';
 import { sellar, separar } from './mama-contexto.js';
 import { seguimientoUi } from './tarjeta.js';
+import { hablarUi } from './mama-hablar.js';
 
-const TEXTO_MAX = 4000, CICLO_MS = 5000;
+const TEXTO_MAX = 4000, CICLO_MS = 5000, CICLO_ESPERA_MS = 1200, ESPERA_MAX_MS = 150_000;
 const AVISO = {
   red: 'Sin conexión: lo enviado sigue en cola y sale solo.', revocado: 'Este móvil se desemparejó desde el PC. Empareja de nuevo.',
   rechazado_codigo: 'El PC rechazó el código (caducado o mal escrito). Pide otro en el PC.', rechazado_sin_codigo: 'El PC no tenía código activo. Pide uno en el PC.',
@@ -115,10 +116,18 @@ export function hilosMovil(ms) {
   return { mensajes, lista, ultimo: actual };
 }
 
+/** Cada cuánto se mira el canal: deprisa mientras se espera una respuesta (con el PC encendido) y, si no, con calma. */
+export function pausaCiclo(foto, ahora = Date.now()) {
+  if (foto?.fase === 'esperando') return 2000;
+  const u = foto?.mensajes?.at(-1);
+  return u?.rol === 'antonio' && u.via === 'movil' && u.estado !== 'rechazado' && foto.pcActivo !== false && ahora - Date.parse(u.at) < ESPERA_MAX_MS ? CICLO_ESPERA_MS : CICLO_MS;
+}
+
 /** Monta MAMA móvil dentro de `cuerpo`. `burbuja(m)` es la de web/mama.js (una sola forma de pintar la conversación). */
 export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto = () => null, encargos = () => [] }) {
   let canal = null, uid = null, foto = null, timer = null, vivo = false, paso = 'cargando', email = '', ocupado = false, cuerpo = null, firma = '', nVistos = 0;
   let hiloM = null; // §7.3: conversación abierta en el móvil (null = la última usada; 'nuevo'; 0; id del PC; uuid del móvil)
+  let habla = null; // conversación de voz con las manos libres (web/mama-hablar.js), sobre este mismo canal
   let grab = null; // T36: nota de voz en curso { rec, trozos, t0, fin, cancelado, mime, reloj }
   // T37 (RI4888): estado de cada encargo bajo la respuesta de MAMA que lo originó. Llega en el latido del PC ({m: id local, s}); aquí
   // se casa con el historial cifrado por el id remoto (sólo quien tiene la clave del canal puede hacerlo). Sin sondeos propios.
@@ -175,12 +184,13 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
       pintar(); await ciclo();
     } catch (e) { paso = 'error'; pintar(String(e?.message || e)); }
   }
-  function parar() { vivo = false; clearTimeout(timer); pararVoz(true); } // salir de Mama descarta la grabación y suelta el micrófono
+  function parar() { vivo = false; clearTimeout(timer); pararVoz(true); habla?.cerrar(); } // salir de Mama descarta la grabación y suelta el micrófono
   async function ciclo() {
     clearTimeout(timer);
     if (!vivo || !canal) return;
     try { if (!document.hidden) { foto = await canal.sincronizar(); await casarEncargos().catch(() => undefined); pintar(); } } catch { /* sin red: la cola sigue en disco */ }
-    timer = setTimeout(ciclo, foto?.fase === 'esperando' ? 2000 : CICLO_MS);
+    clearTimeout(timer); // dos ciclos a la vez dejaban dos relojes para siempre
+    timer = setTimeout(ciclo, pausaCiclo(foto));
   }
   const accion = (f) => async (e) => {
     e?.preventDefault?.();
@@ -331,14 +341,18 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
           h('button', { class: 'btn icono', type: 'button', id: 'mm-adjuntar', title: 'Adjuntar un archivo (hasta 5 MB)', 'aria-label': 'Adjuntar un archivo',
             onclick: () => document.getElementById('mm-file')?.click() }, '📎'),
           puedeGrabar() ? h('button', { class: 'btn icono', type: 'button', id: 'mm-voz', title: `Grabar una nota de voz (hasta ${VOZ_SEG / 60} min)`, 'aria-label': 'Grabar una nota de voz', onclick: () => void grabar() }, '🎙') : null,
+          h('button', { class: 'btn mm-hablar', type: 'button', id: 'mm-hablar', onclick: () => hablar(true) }, h('img', { src: 'mama-avatar-64.png', alt: '', width: 28, height: 28 }), 'Hablar'),
           h('button', { class: 'btn primary', type: 'submit', id: 'mm-enviar' }, 'Enviar'),
           h('div', { class: 'mm-grabando', id: 'mm-grabando' },
             h('span', { class: 'mm-rec', id: 'mm-rec', role: 'status' }, ''),
             h('button', { class: 'btn', type: 'button', id: 'mm-voz-cancelar', onclick: () => pararVoz(true) }, 'Cancelar'),
             h('button', { class: 'btn primary', type: 'button', id: 'mm-voz-parar', onclick: () => pararVoz(false) }, 'Enviar nota')))));
       pintarVoz();
+      // Icono «Hablar con Mama» de la pantalla del móvil (manifiesto, shortcuts): ?hablar=1, una sola vez.
+      const u = new URL(location.href);
+      if (u.searchParams.has('hablar')) { u.searchParams.delete('hablar'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); hablar(false); }
     }
-    for (const id of ['mm-enviar', 'mm-adjuntar', 'mm-voz']) { const x = document.getElementById(id); if (x) x.disabled = ocupado; }
+    for (const id of ['mm-enviar', 'mm-adjuntar', 'mm-voz', 'mm-hablar']) { const x = document.getElementById(id); if (x) x.disabled = ocupado; }
     const s = JSON.stringify([hiloM, f.pcActivo, f.aviso, firmaEnc, (f.mensajes || []).map((m) => [m.id, m.estado, m.texto.length, m.adjunto?.listo, m.adjunto?.fallido, m.hilo])]);
     if (s === firma) return;
     firma = s;
@@ -377,6 +391,16 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
         h('ul', { class: 'side-list m-hilos-lista' }, hs.lista.map((x) => h('li', {}, h('button', { class: `btn small${x.id === ver ? ' primary' : ''}`, type: 'button', 'data-hilo': String(x.id),
           'aria-current': x.id === ver ? 'true' : null, onclick: () => abrir(x.id) }, x.titulo), ' ', h('span', { class: 'muted small' }, `${x.n} mensajes`))))),
       h('button', { class: 'btn small', type: 'button', id: 'mm-nueva', disabled: ver === 'nuevo', onclick: () => { abrir('nuevo'); document.getElementById('mm-text')?.focus(); } }, '+ Nueva'));
+  }
+
+  // La voz va a la conversación principal (igual que las notas): se abre ésa para que lo hablado esté a la vista al cerrar.
+  function hablar(tocado) {
+    if (grab || !canal) return;
+    hiloM = 0; firma = ''; pintar();
+    habla ??= hablarUi({ foto: () => foto, mime: puedeGrabar() ? mimeVoz() : '', bps: VOZ_BPS, segMax: VOZ_SEG, errorVoz: ERROR_VOZ,
+      enviarVoz: async (audio, mime, seg) => { foto = await canal.enviarVoz(audio, mime, seg); setTimeout(ciclo, 300); },
+      enviarTexto: async (t) => { foto = await canal.enviar(sellar(`🎙 ${t}`, null, 0)); setTimeout(ciclo, 300); } });
+    habla.abrir({ tocado });
   }
 
   // T36 · VOZ: grabar aquí (MediaRecorder) y entregar al canal (T30: lo trocea, lo sella con la clave del canal y lo deja en cola

@@ -13,6 +13,10 @@
   "theme_color": "#17394f",
   "categories": ["productivity", "business"],
   "share_target": { "action": "./", "method": "GET", "params": { "title": "hub_titulo", "text": "hub_texto", "url": "hub_enlace" } },
+  "shortcuts": [
+    { "name": "Hablar con Mama", "short_name": "Mama", "description": "Conversación de voz con Mama", "url": "./?v=mama&hablar=1",
+      "icons": [{ "src": "mama-atajo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }, { "src": "mama-atajo-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" }] }
+  ],
   "icons": [
     { "src": "icono-v2-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icono-v2-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

@@ -9,7 +9,7 @@
 import { h } from './dom.js';
 import { sellar, separar } from './mama-contexto.js';
 import { seguimientoUi } from './tarjeta.js';
-import { hablarUi } from './mama-hablar.js';
+import { FRASES, hablarUi } from './mama-hablar.js';
 
 const TEXTO_MAX = 4000, CICLO_MS = 5000, CICLO_ESPERA_MS = 1200, ESPERA_MAX_MS = 150_000;
 const AVISO = {
@@ -28,6 +28,7 @@ export const VOZ_SEG = 180, VOZ_BPS = 16_000;
 const MIMES_GRABAR = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 /** Primer formato de grabación que el navegador soporta y el canal admite (sin «;codecs=», que el canal no conoce), o ''. */
 export const elegirMimeVoz = (soporta) => MIMES_GRABAR.find((m) => soporta(m)) || '';
+const VOZ_MIN_MS = 600, DESLIZAR_PX = 90, MANTEN = 'Mantén pulsado el micrófono mientras hablas; al soltar, se envía.';
 const mimeVoz = () => elegirMimeVoz((m) => !!window.MediaRecorder?.isTypeSupported?.(m));
 const puedeGrabar = () => !!(navigator.mediaDevices?.getUserMedia && mimeVoz());
 const ERROR_VOZ = { voz_tamano: 'La nota está vacía o es demasiado larga. Graba otra más corta.', voz_formato: 'Este móvil graba en un formato que Mama no admite.',
@@ -116,11 +117,17 @@ export function hilosMovil(ms) {
   return { mensajes, lista, ultimo: actual };
 }
 
+/** ¿Está Mama con la respuesta? (lo último es de Antonio, reciente, y el PC está encendido). */
+export function esperandoRespuesta(foto, ahora = Date.now()) {
+  const u = foto?.mensajes?.at(-1);
+  return u?.rol === 'antonio' && u.via === 'movil' && u.estado !== 'rechazado' && foto.pcActivo !== false && ahora - Date.parse(u.at) < ESPERA_MAX_MS;
+}
+/** Botones de un toque: si Mama espera un «sí» para un WhatsApp, eso; si no, lo más habitual. */
+export const rapidas = (ultimo) => (ultimo?.rol === 'mama' && /📤 WhatsApp para [\s\S]*¿Lo envío\?$|¿Lo intento otra vez\?$/u.test(ultimo.texto || '') ? ['Sí, envíalo', 'No'] : FRASES);
 /** Cada cuánto se mira el canal: deprisa mientras se espera una respuesta (con el PC encendido) y, si no, con calma. */
 export function pausaCiclo(foto, ahora = Date.now()) {
   if (foto?.fase === 'esperando') return 2000;
-  const u = foto?.mensajes?.at(-1);
-  return u?.rol === 'antonio' && u.via === 'movil' && u.estado !== 'rechazado' && foto.pcActivo !== false && ahora - Date.parse(u.at) < ESPERA_MAX_MS ? CICLO_ESPERA_MS : CICLO_MS;
+  return esperandoRespuesta(foto, ahora) ? CICLO_ESPERA_MS : CICLO_MS;
 }
 
 /** Monta MAMA móvil dentro de `cuerpo`. `burbuja(m)` es la de web/mama.js (una sola forma de pintar la conversación). */
@@ -225,24 +232,26 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
   });
   const emparejar = accion(async (v) => { foto = await canal.emparejar(v['mm-par'], 'CEOPadre móvil'); void ciclo(); });
   const cancelar = accion(async () => { foto = await canal.cancelarEmparejamiento(); });
-  const enviar = accion(async (v) => {
-    const t = v['mm-text'].trim();
-    if (!t) return;
+  const enviar = accion(async (v) => { const t = v['mm-text'].trim(); if (t) await enviarTexto(t); });
+  const rapida = (t) => accion(() => enviarTexto(t))();
+  async function enviarTexto(t) {
     if (t.length > TEXTO_MAX) throw new Error(`Máximo ${TEXTO_MAX} caracteres`);
     // T36: se ve YA («guardando…») mientras se sella y se guarda en la cola; si falla, se quita y el texto vuelve a la caja.
     const prov = burbuja({ rol: 'antonio', texto: t, at: new Date().toISOString(), via: 'movil' });
     prov.classList.add('m-pend'); prov.append(h('p', { class: 'msg-who m-envio' }, 'guardando…'));
     document.getElementById('mm-msgs')?.append(prov); window.scrollTo(0, document.documentElement.scrollHeight);
-    const caja = document.getElementById('mm-text'); caja.value = '';
+    const caja = document.getElementById('mm-text'); if (caja.value.trim() === t) caja.value = ''; conTexto();
     // T-A: el canal sólo lleva texto; el contexto del panel va como sobre en la primera línea (el PC lo separa al recibirlo).
     // §7.3: y la conversación elegida (el PC la separa igual); el primer mensaje de una nueva es su clave en este móvil.
     const enHilo = hiloM ?? hilosMovil(foto?.mensajes || []).ultimo;
     const sellado = sellar(t, contexto(), enHilo);
-    try { foto = await canal.enviar(sellado.length <= TEXTO_MAX ? sellado : sellar(t, null, enHilo)); } catch (x) { prov.remove(); if (!caja.value) caja.value = t; throw x; }
+    try { foto = await canal.enviar(sellado.length <= TEXTO_MAX ? sellado : sellar(t, null, enHilo)); } catch (x) { prov.remove(); if (!caja.value) caja.value = t; conTexto(); throw x; }
     if (enHilo === 'nuevo') hiloM = (foto?.mensajes || []).findLast((m) => m.via === 'movil' && m.rol === 'antonio')?.id ?? 0;
     firma = '';
     setTimeout(ciclo, 300);
-  });
+  }
+  // Como en WhatsApp: un solo botón redondo, micrófono si no hay nada escrito y enviar si lo hay.
+  const conTexto = () => document.querySelector('.mm-form')?.classList.toggle('con-texto', !!document.getElementById('mm-text')?.value.trim());
 
   // T31: adjuntar = leer el archivo aquí y entregarlo al canal (lo trocea, lo sella y lo deja en cola ANTES de la red).
   async function adjuntar(e) {
@@ -332,43 +341,56 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
     let primera = false;
     if (!document.getElementById('mm-msgs')) {
       firma = ''; primera = true;
-      cuerpo.replaceChildren(sec(h('div', { id: 'mm-estado' }), h('div', { id: 'mm-hilos-host' }),
+      cuerpo.replaceChildren(h('section', { class: 'mama-movil mm-chat' },
+        h('header', { class: 'mm-cab' }, h('img', { src: 'mama-avatar-128.png', alt: '', width: 44, height: 44 }),
+          h('div', { class: 'mm-quien' }, h('h2', {}, 'Mama'), h('p', { id: 'mm-linea', role: 'status' }, '')),
+          h('button', { class: 'btn mm-hablar', type: 'button', id: 'mm-hablar', onclick: () => hablar(true) }, 'Hablar'), h('div', { id: 'mm-hilos-host' })),
+        h('div', { id: 'mm-estado' }),
         h('div', { class: 'ceo-msgs mama-msgs', id: 'mm-msgs', role: 'log', 'aria-live': 'polite', 'aria-label': 'Conversación con Mama' }),
         h('form', { class: 'ceo-form mm-form', onsubmit: enviar },
+          h('div', { class: 'mm-rapidas', id: 'mm-rapidas', role: 'group', 'aria-label': 'Respuestas rápidas' }),
           h('label', { for: 'mm-text', class: 'sr-only' }, 'Mensaje para Mama'),
-          h('textarea', { id: 'mm-text', rows: 1, maxlength: TEXTO_MAX, placeholder: 'Escribe a Mama…' }),
           h('input', { type: 'file', id: 'mm-file', hidden: true, onchange: adjuntar, accept: '.pdf,.jpg,.jpeg,.png,.gif,.webp,.heic,.txt,.csv,.docx,.xlsx,.pptx,.doc,.xls' }),
           h('button', { class: 'btn icono', type: 'button', id: 'mm-adjuntar', title: 'Adjuntar un archivo (hasta 5 MB)', 'aria-label': 'Adjuntar un archivo',
             onclick: () => document.getElementById('mm-file')?.click() }, '📎'),
-          puedeGrabar() ? h('button', { class: 'btn icono', type: 'button', id: 'mm-voz', title: `Grabar una nota de voz (hasta ${VOZ_SEG / 60} min)`, 'aria-label': 'Grabar una nota de voz', onclick: () => void grabar() }, '🎙') : null,
-          h('button', { class: 'btn mm-hablar', type: 'button', id: 'mm-hablar', onclick: () => hablar(true) }, h('img', { src: 'mama-avatar-64.png', alt: '', width: 28, height: 28 }), 'Hablar'),
-          h('button', { class: 'btn primary', type: 'submit', id: 'mm-enviar' }, 'Enviar'),
+          h('textarea', { id: 'mm-text', rows: 1, maxlength: TEXTO_MAX, placeholder: 'Escribe a Mama', oninput: () => conTexto() }),
           h('div', { class: 'mm-grabando', id: 'mm-grabando' },
-            h('span', { class: 'mm-rec', id: 'mm-rec', role: 'status' }, ''),
+            h('span', { class: 'mm-rec', id: 'mm-rec', role: 'status' }, ''), h('span', { class: 'mm-desliza' }, '‹ Desliza para cancelar'),
             h('button', { class: 'btn', type: 'button', id: 'mm-voz-cancelar', onclick: () => pararVoz(true) }, 'Cancelar'),
-            h('button', { class: 'btn primary', type: 'button', id: 'mm-voz-parar', onclick: () => pararVoz(false) }, 'Enviar nota')))));
+            h('button', { class: 'btn primary', type: 'button', id: 'mm-voz-parar', onclick: () => pararVoz(false) }, 'Enviar')),
+          puedeGrabar() ? h('button', { class: 'btn icono mm-redondo', type: 'button', id: 'mm-voz', title: 'Mantén pulsado para hablar; al soltar, se envía', 'aria-label': 'Mantén pulsado para grabar un audio',
+            onpointerdown: pulsar, onpointermove: mover, onpointerup: () => soltar(false), onpointercancel: () => soltar(true), oncontextmenu: (e) => e.preventDefault(),
+            onclick: (e) => { if (e.detail === 0) void grabar(true); } }, '🎙') : null, // con teclado no se puede «mantener»: se graba y se envía con el botón
+          h('button', { class: 'btn primary icono mm-redondo', type: 'submit', id: 'mm-enviar', 'aria-label': 'Enviar' }, '➤'))));
       pintarVoz();
       // Icono «Hablar con Mama» de la pantalla del móvil (manifiesto, shortcuts): ?hablar=1, una sola vez.
       const u = new URL(location.href);
       if (u.searchParams.has('hablar')) { u.searchParams.delete('hablar'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); hablar(false); }
     }
     for (const id of ['mm-enviar', 'mm-adjuntar', 'mm-voz', 'mm-hablar']) { const x = document.getElementById(id); if (x) x.disabled = ocupado; }
-    const s = JSON.stringify([hiloM, f.pcActivo, f.aviso, firmaEnc, (f.mensajes || []).map((m) => [m.id, m.estado, m.texto.length, m.adjunto?.listo, m.adjunto?.fallido, m.hilo])]);
+    const espera = esperandoRespuesta(f);
+    const s = JSON.stringify([hiloM, espera, f.pcActivo, f.aviso, firmaEnc, (f.mensajes || []).map((m) => [m.id, m.estado, m.texto.length, m.adjunto?.listo, m.adjunto?.fallido, m.hilo])]);
     if (s === firma) return;
     firma = s;
     // Al abrir, y si ya estaba abajo, se queda en lo último (si está leyendo más arriba, no se le mueve).
     const alFinal = primera || window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160;
-    document.getElementById('mm-estado').replaceChildren(
-      f.pcActivo === false ? h('p', { class: 'muted small', role: 'status' }, 'El PC está apagado o sin conexión: Mama responderá cuando vuelva. Lo que escribas queda en cola.') : '', aviso || '');
+    document.getElementById('mm-linea').textContent = f.pcActivo === false ? 'El PC está apagado' : espera ? 'escribiendo…' : 'en línea';
+    document.getElementById('mm-estado').replaceChildren(f.pcActivo === false ? h('p', { class: 'muted small' }, 'Escríbeme igual: te contesto en cuanto el PC se encienda.') : '', aviso || '');
     const lista = document.getElementById('mm-msgs');
     const hs = hilosMovil(f.mensajes || []), ver = hiloM ?? hs.ultimo;
     document.getElementById('mm-hilos-host').replaceChildren(barraHilos(hs, ver));
-    lista.replaceChildren(...(ver === 'nuevo' ? [] : hs.mensajes.filter((x) => x.hilo === ver).map((x) => x.m)).map((m) => {
-      const b = pintarMensaje(m);
+    const ms = ver === 'nuevo' ? [] : hs.mensajes.filter((x) => x.hilo === ver).map((x) => x.m);
+    let dia = '';
+    lista.replaceChildren(...ms.flatMap((m) => {
+      const b = m.rol === 'sistema' ? notaSistema(m) : pintarMensaje(m);
       if (m.via === 'movil' && m.estado && m.estado !== 'recibido') b.append(h('p', { class: `msg-who m-envio${m.estado === 'rechazado' ? ' bad' : ''}` }, ESTADO_ENVIO[m.estado] || m.estado));
       for (const s of porMsg.get(m.id) || []) (b.querySelector('.msg-mama-cuerpo') || b).append(seguimientoUi(s)); // T37: como en el PC, dentro de su respuesta
-      return b;
-    }));
+      const d = diaTexto(m.at), cambia = d !== dia;
+      dia = d;
+      return cambia ? [h('p', { class: 'mm-dia' }, d), b] : [b];
+    }), ms.length ? '' : h('p', { class: 'mm-vacio' }, 'Dime qué necesitas. Mantén pulsado el micrófono y habla, o escríbeme.'),
+      espera ? h('div', { class: 'msg ceo mm-escribe', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')) : '');
+    document.getElementById('mm-rapidas').replaceChildren(...rapidas(ms.at(-1)).map((t) => h('button', { class: `btn small${t === 'Sí, envíalo' ? ' primary' : ''}`, type: 'button', onclick: () => void rapida(t) }, t)));
     lista.scrollTop = lista.scrollHeight;
     const n = (f.mensajes || []).length, nuevos = !primera && n > nVistos;
     nVistos = n;
@@ -384,13 +406,17 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
   // §7.3 · conversaciones en el móvil: las MISMAS que en el PC (el PC manda la de cada mensaje; las del móvil van en su sobre).
   // Sin otra memoria ni otro historial: es la conversación única de siempre, agrupada. Voz y archivos van a la principal.
   function barraHilos(hs, ver) {
-    const titulo = ver === 'nuevo' ? 'Conversación nueva' : hs.lista.find((x) => x.id === ver)?.titulo || 'Conversación principal';
     const abrir = (id) => { hiloM = id; firma = ''; document.getElementById('mm-hilos')?.removeAttribute('open'); pintar(); window.scrollTo(0, document.documentElement.scrollHeight); };
-    return h('div', { class: 'mama-hilos' },
-      h('details', { id: 'mm-hilos' }, h('summary', {}, h('strong', { id: 'mm-hilo-titulo' }, titulo), h('span', { class: 'muted small' }, ` · ${hs.lista.length} conversaci${hs.lista.length === 1 ? 'ón' : 'ones'}`)),
-        h('ul', { class: 'side-list m-hilos-lista' }, hs.lista.map((x) => h('li', {}, h('button', { class: `btn small${x.id === ver ? ' primary' : ''}`, type: 'button', 'data-hilo': String(x.id),
-          'aria-current': x.id === ver ? 'true' : null, onclick: () => abrir(x.id) }, x.titulo), ' ', h('span', { class: 'muted small' }, `${x.n} mensajes`))))),
-      h('button', { class: 'btn small', type: 'button', id: 'mm-nueva', disabled: ver === 'nuevo', onclick: () => { abrir('nuevo'); document.getElementById('mm-text')?.focus(); } }, '+ Nueva'));
+    return h('details', { id: 'mm-hilos', class: 'mm-menu' }, h('summary', { 'aria-label': 'Conversaciones' }, '⋮'),
+      h('div', { class: 'mm-menu-caja' },
+        h('button', { class: 'btn', type: 'button', id: 'mm-nueva', disabled: ver === 'nuevo', onclick: () => { abrir('nuevo'); document.getElementById('mm-text')?.focus(); } }, '+ Conversación nueva'),
+        hs.lista.map((x) => h('button', { class: `btn${x.id === ver ? ' actual' : ''}`, type: 'button', 'data-hilo': String(x.id), 'aria-current': x.id === ver ? 'true' : null, onclick: () => abrir(x.id) }, x.titulo))));
+  }
+  const diaTexto = (iso) => { const d = new Date(iso), c = (x) => x.toDateString(); return c(d) === c(new Date()) ? 'Hoy' : c(d) === c(new Date(Date.now() - 86_400_000)) ? 'Ayer' : d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }); };
+  /** Avisos del sistema: una línea discreta; si es largo, se abre al tocar. */
+  function notaSistema(m) {
+    const t = String(m.texto || '').trim();
+    return t.length <= 110 ? h('div', { class: 'msg sis' }, h('p', {}, t)) : h('details', { class: 'msg sis' }, h('summary', {}, `${t.replace(/\s+/g, ' ').slice(0, 90)}…`), h('p', {}, t));
   }
 
   // La voz va a la conversación principal (igual que las notas): se abre ésa para que lo hablado esté a la vista al cerrar.
@@ -409,29 +435,48 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
   function pintarVoz() {
     const f = document.querySelector('.mm-form');
     if (!f) return;
-    f.classList.toggle('grabando', !!grab);
+    f.classList.toggle('grabando', !!grab); f.classList.toggle('fija', !!grab?.fija);
     const r = document.getElementById('mm-rec');
-    if (r) { const s = grab ? Math.floor((Date.now() - grab.t0) / 1000) : 0; r.textContent = grab ? `● Grabando ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} (máx. ${VOZ_SEG / 60}:00)` : ''; }
+    if (r) { const s = grab ? Math.floor((Date.now() - grab.t0) / 1000) : 0; r.textContent = grab ? `● ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''; }
   }
-  async function grabar() {
+  // Mantener pulsado = grabar; soltar = enviar; deslizar a la izquierda = cancelar (como WhatsApp).
+  let dedo = null; // { x, soltado } mientras el dedo está en el micrófono
+  function pulsar(e) {
+    if (e.button || ocupado || grab) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dedo = { x: e.clientX, soltado: false };
+    void grabar(false, dedo);
+  }
+  function mover(e) { if (dedo && dedo.x - e.clientX > DESLIZAR_PX) { dedo.soltado = true; dedo = null; pararVoz(true); } }
+  function soltar(cancelar) {
+    if (!dedo) return;
+    dedo.soltado = true; dedo = null;
+    if (!grab) return; // el micrófono aún se estaba abriendo (o pidiendo permiso): grabar() lo cierra
+    if (!cancelar && Date.now() - grab.t0 < VOZ_MIN_MS) { grab.corta = true; cancelar = true; }
+    pararVoz(cancelar);
+  }
+  async function grabar(fija, pulsado = null) {
     if (ocupado || grab || !canal) return;
     const mime = mimeVoz();
     let s;
     try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch { toast('Sin permiso para el micrófono: actívalo para esta app en los ajustes del navegador (o usa el dictado del teclado).', 'bad'); return; }
+    if (pulsado?.soltado || grab || !vivo) { s.getTracks().forEach((t) => t.stop()); if (pulsado?.soltado) toast(MANTEN, 'ok'); return; }
     const rec = new MediaRecorder(s, { mimeType: mime, audioBitsPerSecond: VOZ_BPS });
-    const g = { rec, trozos: [], t0: Date.now(), fin: 0, cancelado: false, mime: mime.split(';')[0], reloj: 0 };
+    const g = { rec, trozos: [], t0: Date.now(), fin: 0, cancelado: false, corta: false, fija, mime: mime.split(';')[0], reloj: 0 };
     grab = g;
     rec.ondataavailable = (e) => { if (e.data.size) g.trozos.push(e.data); };
     rec.onstop = () => {
       s.getTracks().forEach((t) => t.stop()); clearInterval(g.reloj);
       grab = null; pintarVoz();
-      if (g.cancelado) { g.trozos.length = 0; toast('Nota de voz descartada', 'ok'); document.getElementById('mm-voz')?.focus(); } else void entregarVoz(g);
+      if (g.cancelado) { g.trozos.length = 0; toast(g.corta ? MANTEN : 'Audio descartado', 'ok'); } else void entregarVoz(g);
     };
     g.reloj = setInterval(() => { if (Date.now() - g.t0 >= VOZ_SEG * 1000) pararVoz(false); else pintarVoz(); }, 500);
     rec.start();
+    navigator.vibrate?.(20);
     pintarVoz();
-    document.getElementById('mm-voz-parar')?.focus(); // una vez, al empezar (no en cada tic del reloj)
+    if (fija) document.getElementById('mm-voz-parar')?.focus(); // una vez, al empezar (no en cada tic del reloj)
   }
   function pararVoz(cancelar) {
     if (!grab || grab.rec.state === 'inactive') return;
@@ -445,7 +490,7 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
       foto = await canal.enviarVoz(audio, g.mime, Math.max(1, Math.round(((g.fin || Date.now()) - g.t0) / 1000)));
       setTimeout(ciclo, 300);
     } catch (x) { toast(ERROR_VOZ[x?.codigo] || `No se pudo enviar la nota: ${x?.codigo || x?.message || x}`, 'bad'); }
-    finally { g.trozos.length = 0; ocupado = false; firma = ''; pintar(); document.getElementById('mm-voz')?.focus(); }
+    finally { g.trozos.length = 0; ocupado = false; firma = ''; pintar(); }
   }
 
   return { iniciar, parar, textosPc };

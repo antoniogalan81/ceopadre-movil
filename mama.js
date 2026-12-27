@@ -11,6 +11,7 @@ import { seguimientoUi } from './tarjeta.js';
 import { juicioUi } from './mama-juicio.js';
 
 const fecha = (iso) => (iso ? new Date(iso).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+const horaCorta = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '');
 const ESTADO = { HECHA: ['Hecha', 'ok'], DENEGADA: ['Denegada', 'bad'], TOPE: ['Tope diario', 'ask'], ERROR: ['Falló', 'bad'], PROPUESTA: ['Propuesta', 'ask'] };
 // Fase REAL del encargo (src/mama.js faseOrden): «Hecha» ya no existe; «Terminado» sólo cuando el trabajo terminó.
 // T26: estado del encargo (src/mama.js estadoEncargo) en palabras de Antonio.
@@ -21,7 +22,7 @@ export const ADJ_MAX = 5 * 1024 * 1024;
 const kb = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`); // T36: «1 KB» no se parte
 const chip = (label, tone) => h('span', { class: `a-chip t-${tone}` }, label);
 // T20: qué hizo MAMA con el mensaje o la nota (src/mama.js salidasDe). «Sólo conversación» = no creó nada.
-const SALIDA = { MEMORIA: ['Memoria', 'ok'], FICHA: ['Ficha de proyecto', 'ok'], TAREA: ['Tarea propuesta', 'ask'], SEGUIMIENTO: ['Seguimiento', 'work'], DELEGAR: ['Delegación', 'work'], ACCION: ['Acción sobre lo que tienes delante', 'work'], GYM: ['GYM', 'work'], ENTRENADOR: ['Especialista consultado', 'ok'], CONVERSACION: ['Sólo conversación', 'idle'], ERROR: ['No interpretada', 'bad'] };
+const SALIDA = { WHATSAPP: ['WhatsApp', 'ok'], MEMORIA: ['Memoria', 'ok'], FICHA: ['Ficha de proyecto', 'ok'], TAREA: ['Tarea propuesta', 'ask'], SEGUIMIENTO: ['Seguimiento', 'work'], DELEGAR: ['Delegación', 'work'], ACCION: ['Acción sobre lo que tienes delante', 'work'], GYM: ['GYM', 'work'], ENTRENADOR: ['Especialista consultado', 'ok'], CONVERSACION: ['Sólo conversación', 'idle'], ERROR: ['No interpretada', 'bad'] };
 // MEMORIA/FICHA cuentan DATOS anotados (salidasDe cuenta propuestas de memoria), no fichas: «Ficha de proyecto ×2» con dos datos en
 // UNA ficha parecía una ficha duplicada (T38 r11, conv. real #124). El resto cuenta elementos (×n).
 export const etiquetaSalida = (s) => {
@@ -124,14 +125,16 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
     ? h('button', { class: 'btn mama-adj', type: 'button', 'data-adj': m.adjunto.id, onclick: () => abrir(m.adjunto),
       'aria-label': `${m.adjunto.ver ? 'Abrir' : 'Descargar'} ${m.adjunto.nombre || 'archivo'}` }, `📎 ${m.adjunto.nombre || 'archivo'} · ${kb(m.adjunto.bytes || 0)} · ${m.adjunto.ver ? 'Abrir' : 'Descargar'}`)
     : null);
+  // En el móvil la conversación ya lleva el día en un separador: en cada burbuja basta la hora.
+  const cuando = (m) => (local ? `${fecha(m.at)}${m.via === 'movil' ? ' · desde el móvil' : ''}` : horaCorta(m.at));
   const burbuja = (m, abrir) => {
-    if (m.rol === 'antonio' && m.adjunto?.id) return h('div', { class: 'msg yo' }, adjunto(m, abrir), h('p', { class: 'msg-who m-at' }, `${fecha(m.at)}${m.via === 'movil' ? ' · desde el móvil' : ''}`));
-    if (m.rol === 'antonio') return h('div', { class: 'msg yo' }, h('p', {}, m.texto), h('p', { class: 'msg-who m-at' }, `${fecha(m.at)}${m.via === 'movil' ? ' · desde el móvil' : ''}`),
+    if (m.rol === 'antonio' && m.adjunto?.id) return h('div', { class: 'msg yo' }, adjunto(m, abrir), h('p', { class: 'msg-who m-at' }, cuando(m)));
+    if (m.rol === 'antonio') return h('div', { class: 'msg yo' }, h('p', {}, m.texto), h('p', { class: 'msg-who m-at' }, cuando(m)),
       m.contexto ? h('p', { class: 'msg-who m-ctx', 'data-ctx-tipo': m.contexto.tipo }, `Sobre: ${describir(m.contexto)}`) : null);
     if (m.rol === 'sistema') return h('div', { class: 'msg sis' }, h('p', {}, m.texto));
     // Su cara identifica a MAMA (12-11): no se repite «MAMA» en cada respuesta; el nombre queda para los lectores de pantalla.
     return h('div', { class: 'msg ceo msg-mama' }, h('img', { class: 'mama-av', src: 'mama-avatar-64.png', srcset: 'mama-avatar-64.png 1x, mama-avatar-128.png 2x', alt: '', width: 32, height: 32 }),
-      h('div', { class: 'msg-mama-cuerpo' }, h('p', { class: 'msg-who' }, h('span', { class: 'sr-only' }, 'MAMA · '), fecha(m.at)), h('p', { class: 'msg-r' }, m.texto), adjunto(m, abrir), interpretacion(m),
+      h('div', { class: 'msg-mama-cuerpo' }, h('p', { class: 'msg-who' }, h('span', { class: 'sr-only' }, 'MAMA · '), local ? fecha(m.at) : horaCorta(m.at)), h('p', { class: 'msg-r' }, m.texto), adjunto(m, abrir), interpretacion(m),
         ...(v?.ordenes || []).filter((o) => o.mensaje_id === m.id).map((o) => seguimientoUi(o.seguimiento) || h('p', { class: 'msg-who' }, chip(o.texto || o.estado, FASE_TONO[o.fase] || 'idle'))), // 19-11: cada encargo bajo la respuesta que lo originó
         m.inciertos?.length ? h('details', { class: 'msg-more' }, h('summary', {}, 'Lo que no sabe seguro'), h('ul', {}, m.inciertos.map((x) => h('li', {}, x)))) : null));
   };

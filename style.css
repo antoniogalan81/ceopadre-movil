@@ -1642,16 +1642,61 @@ body:has(#p-mama:not([hidden])) .ceo-fab { display: none; }
 .mama-movil .mm-form { position: sticky; bottom: max(8px, var(--aviso-h, 0px)); z-index: 2; background: var(--paper); padding: 8px 0 4px; margin-top: 8px; }
 @media (max-width: 760px) { body:has(.tabbar:not([hidden])) .mama-movil .mm-form { bottom: max(calc(var(--pie) + 4px), var(--aviso-h, 0px)); } }
 .ceo-form .btn.icono { min-width: 48px; padding: 0 10px; font-size: 20px; }
-.mm-grabando { display: none; flex: 1; align-items: center; gap: 8px; }
+/* 27-12 · La conversación del móvil se lee y se maneja como un WhatsApp: cabecera propia, burbujas y una sola barra abajo. */
+.mm-chat { display: flex; flex-direction: column; min-height: 100dvh; }
+.mm-cab { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--bar); color: var(--bar-ink); }
+.mm-cab img { border-radius: 50%; }
+.mm-quien { flex: 1; min-width: 0; } .mm-quien h2 { margin: 0; font-size: 19px; line-height: 1.2; color: inherit; } .mm-quien p { margin: 0; font-size: 14px; color: var(--bar-ink-2); }
+.mm-cab .mm-hablar { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--bar-ink); color: oklch(0.25 0.05 240); font-weight: 700; }
+.mm-menu { position: relative; }
+.mm-menu summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; font-size: 26px; line-height: 1; cursor: pointer; border-radius: 50%; }
+.mm-menu summary::-webkit-details-marker { display: none; }
+.mm-menu-caja { position: absolute; right: 0; top: 48px; width: min(300px, calc(100vw - 24px)); max-height: 60dvh; overflow-y: auto; display: grid; padding: 6px; border-radius: 14px; background: var(--paper); box-shadow: 0 12px 40px -8px oklch(0.2 0.05 240 / .5); }
+.mm-menu-caja .btn { min-height: 48px; border: 0; box-shadow: none; background: none; color: var(--ink); text-align: left; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-menu-caja .btn.actual { font-weight: 800; background: var(--bg); }
+#mm-estado:not(:empty) { padding: 0 14px; }
+.mm-chat .mama-msgs { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; border: 0; border-radius: 0; background: none; padding: 12px; }
+.mm-chat .msg { max-width: 84%; margin: 0; padding: 9px 13px; border: 0; border-radius: 18px; font-size: 17px; line-height: 1.4; }
+.mm-chat .msg p { margin: 0; } .mm-chat .msg-r, .mm-chat .msg.yo > p:first-child, .mm-chat .msg.sis p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mm-chat .msg.yo { align-self: flex-end; border-bottom-right-radius: 5px; }
+.mm-chat .msg.ceo { align-self: flex-start; background: var(--paper); border-bottom-left-radius: 5px; box-shadow: 0 1px 2px oklch(0.2 0.05 240 / .16); }
+.mm-chat .msg-mama { display: block; } .mm-chat .mama-av { display: none; }
+.mm-chat .msg-mama-cuerpo { display: flex; flex-direction: column; gap: 4px; } .mm-chat .msg-mama-cuerpo > .msg-who:first-child { order: 9; text-align: right; }
+.mm-chat .msg-who { font-size: 12px; font-weight: 500; }
+.mm-chat .msg.sis { align-self: center; max-width: 92%; padding: 5px 12px; font-size: 14px; color: var(--ink-2); background: color-mix(in oklch, var(--ink) 6%, transparent); border-radius: 12px; text-align: center; }
+.mm-chat details.sis summary { cursor: pointer; } .mm-chat details.sis[open] p { margin-top: 6px; text-align: left; }
+.mm-dia { align-self: center; margin: 8px 0 2px; font-size: 13px; font-weight: 700; color: var(--ink-2); } .mm-dia::first-letter { text-transform: uppercase; }
+.mm-vacio { margin: auto; max-width: 26ch; text-align: center; font-size: 18px; color: var(--ink-2); }
+.mm-escribe { display: flex; gap: 5px; padding: 14px 16px !important; }
+.mm-escribe i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+@media (prefers-reduced-motion: no-preference) { .mm-escribe i { animation: mm-punto 1.2s infinite; } .mm-escribe i:nth-child(2) { animation-delay: .2s; } .mm-escribe i:nth-child(3) { animation-delay: .4s; } }
+@keyframes mm-punto { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
+/* La barra: clip, texto y un botón redondo (micrófono o enviar). */
+.mama-movil .mm-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0; padding: 6px 10px 8px; background: var(--bg); border: 0; }
+.mm-rapidas { flex: 1 0 100%; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.mm-rapidas .btn { flex: none; min-height: 44px; border-radius: 22px; padding: 0 14px; font-size: 15px; }
+.mama-movil .mm-form textarea { flex: 1 1 0; min-width: 0; min-height: 50px; max-height: 38dvh; field-sizing: content; resize: none; border-radius: 25px; padding: 13px 18px; font-size: 17px; line-height: 1.35; }
+.mama-movil .mm-form .btn.icono { flex: none; width: 50px; min-width: 50px; height: 50px; padding: 0; border-radius: 50%; }
+.mm-form #mm-adjuntar { background: none; border-color: transparent; box-shadow: none; }
+.mm-form #mm-voz { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: var(--accent); color: #fff; border-color: transparent; }
+.mm-form:not(.con-texto):has(#mm-voz) #mm-enviar, .mm-form.con-texto #mm-voz { display: none; }
+.mm-grabando { display: none; flex: 1; align-items: center; gap: 12px; min-height: 50px; padding-left: 10px; }
 .mm-form.grabando .mm-grabando { display: flex; }
-.mm-form.grabando > :not(.mm-grabando) { display: none !important; }
-.mm-rec { flex: 1; font-weight: 700; color: var(--bad); }
-/* 27-12: en el móvil la caja ocupa su fila entera y los botones van debajo (con cuatro botones no cabía lo escrito). */
-.mama-movil .mm-form { flex-wrap: wrap; }
-.mama-movil .mm-form textarea { flex: 1 0 100%; }
-.mama-movil .mm-form .mm-hablar { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.mm-hablar img { border-radius: 50%; }
-.mama-movil .mm-form #mm-enviar { flex: 1; }
+.mm-form.grabando > :not(.mm-grabando):not(#mm-voz) { display: none !important; }
+.mm-form.grabando #mm-voz { display: block; transform: scale(1.35); background: var(--bad); }
+.mm-rec { font-weight: 800; font-size: 18px; color: var(--bad); font-variant-numeric: tabular-nums; }
+.mm-desliza { flex: 1; text-align: center; color: var(--ink-2); }
+.mm-grabando .btn { display: none; } .mm-form.fija .mm-grabando .btn { display: inline-flex; } .mm-form.fija .mm-desliza, .mm-form.fija #mm-voz { display: none !important; }
+/* En la pantalla de Mama del móvil no hacen falta las otras cabeceras: moverse, con la barra de abajo. */
+@media (max-width: 760px) {
+  body:has(#p-mama:not([hidden]) .mm-chat) .appbar, #p-mama:has(.mm-chat) > header.top { display: none; }
+  #p-mama:has(.mm-chat), #p-mama:has(.mm-chat) > main { padding: 0; margin: 0; max-width: none; }
+  body:has(#p-mama:not([hidden]) .mm-chat) { padding-bottom: calc(var(--pie) - 12px); }
+  body:has(.tabbar:not([hidden])) #p-mama .mm-chat { min-height: calc(100dvh - var(--pie) + 12px); }
+  body:has(.tabbar:not([hidden])) #p-mama .mm-chat .mm-form { bottom: max(calc(var(--pie) - 12px), var(--aviso-h, 0px)); }
+  body:has(#p-mama:not([hidden]) .mm-chat) .toast { bottom: calc(var(--pie) + 130px); }
+}
+.mama-panel .mm-chat { min-height: 0; flex: 1; } .mama-panel .mm-cab { position: static; background: none; color: inherit; padding: 0; justify-content: flex-end; } .mama-panel .mm-cab > img, .mama-panel .mm-quien { display: none; }
 
 /* HABLAR CON MAMA (web/mama-hablar.js): pantalla completa; el anillo de su cara dice el estado y crece con la voz de Antonio. */
 .mh { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; color: var(--bar-ink); background: var(--bar);

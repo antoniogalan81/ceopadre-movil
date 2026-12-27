@@ -56,7 +56,7 @@ export function novedades(mensajes, antes) {
 // ---------------------------------------------------------------- pantalla
 
 const ESPERA_MAX = 150_000, AVISO_SOLO_MS = 5000;
-export const FRASES = ['Ponme al día', '¿Qué tengo hoy?', '¿Qué necesita algo de mí?'];
+export const FRASES = ['Ponme al día', '¿Quién me ha escrito?', '¿Qué tengo hoy?'];
 const ROTULO = { lista: 'Toca para hablar', abriendo: 'Abriendo el micrófono…', escuchando: 'Te escucho', pensando: 'Pensando…', hablando: 'Mama' };
 const BOTON = { lista: 'Hablar', abriendo: 'Cancelar', escuchando: 'Ya está', pensando: 'No esperar', hablando: 'Interrumpir' };
 

@@ -8,6 +8,7 @@
 //  · emparejar = el código de 10 caracteres que da el PC (Mama → tarjeta «Móvil»). Un solo móvil: éste sustituye al anterior.
 import { h } from './dom.js';
 import { sellar, separar } from './mama-contexto.js';
+import { slug } from './remoto.js';
 import { seguimientoUi } from './tarjeta.js';
 import { FRASES, hablarUi } from './mama-hablar.js';
 
@@ -160,6 +161,8 @@ export function listaChats(proyectos, hilos, visto = {}) {
   return [fila(0, 'General'), ...proyectos.map((p) => fila(p.id, p.nombre, { p })).sort((a, b) => uso(b) - uso(a)),
     ...hilos.filter((x) => x.id !== 0 && !ids.has(x.id)).sort((a, b) => t(b.ultimo) - t(a.ultimo)).map((x) => fila(x.id, x.titulo || 'Conversación', { suelta: true }))];
 }
+/** Chats cuyo nombre contiene todas las palabras buscadas: sin tildes, mayúsculas ni espacios («video factory» = VideoFactory). */
+export const buscarChats = (xs, q) => { const ps = String(q || '').split(/\s+/).map(slug).filter(Boolean); return xs.filter((x) => ps.every((p) => slug(x.nombre).includes(p))); };
 const VISTO = 'ceopadre-mama-visto';
 /** Qué se ha mirado en ESTE dispositivo (sólo ids y horas). La primera vez cuenta desde ahora: lo antiguo no sale como sin leer. */
 export const vistos = {
@@ -180,7 +183,9 @@ const cuandoChat = (iso) => {
 /** Icono de un chat: la cara de Mama en General, el logo del proyecto o un bocadillo. */
 export const iconoChat = (x, logo) => (x.id === 0 ? h('img', { class: 'logo m-ico', src: 'mama-avatar-128.png', alt: '', width: 52, height: 52 })
   : x.p ? logo(x.p, 'm-ico') : h('span', { class: 'logo ph m-ico', 'aria-hidden': 'true' }, '💬'));
-export function pintarChats(xs, { abrir, nueva, logo, actual = null }) {
+export function pintarChats(todos, { abrir, nueva, logo, actual = null, q = '' }) {
+  const xs = buscarChats(todos, q);
+  if (!xs.length) return [h('p', { class: 'm-nada', role: 'status' }, `Ningún proyecto se llama «${q.trim()}».`)];
   const lista = (ys, nombre) => h('ul', { class: 'm-chats', 'aria-label': nombre }, ys.map((x) => h('li', {}, h('button', { class: `m-fila${x.id === actual ? ' actual' : ''}`, type: 'button',
     'data-hilo': String(x.id), 'aria-current': x.id === actual ? 'true' : null, onclick: () => abrir(x.id) },
   iconoChat(x, logo), h('span', { class: 'm-fila-n' }, x.nombre), h('span', { class: `m-fila-h${x.nuevos ? ' con' : ''}` }, cuandoChat(x.ultimo)),
@@ -189,7 +194,7 @@ export function pintarChats(xs, { abrir, nueva, logo, actual = null }) {
   const sueltas = xs.filter((x) => x.suelta);
   return [lista(xs.filter((x) => !x.suelta), 'General y proyectos'),
     h('div', { class: 'm-otras' }, sueltas.length ? h('h3', {}, 'Otras conversaciones') : null, sueltas.length ? lista(sueltas, 'Otras conversaciones') : null,
-      h('button', { class: 'btn', type: 'button', id: 'm-nueva', onclick: nueva }, '+ Conversación nueva'))];
+      q.trim() ? null : h('button', { class: 'btn', type: 'button', id: 'm-nueva', onclick: nueva }, '+ Conversación nueva'))];
 }
 export const inicial = (p, cls = '') => h('span', { class: `logo ph ${cls}`, 'aria-hidden': 'true' }, (p.nombre || '?').trim().charAt(0).toUpperCase());
 
@@ -512,18 +517,22 @@ export function mamaMovil({ burbuja, toast, ADJ_MAX = 5 * 1024 * 1024, contexto 
   function volver() { aLista(); if (history.state?.mamaChat) history.back(); }
   function pintarLista(f, hs, aviso) {
     const xs = listaChats(proyectos(), hs.lista, vistos.leer());
-    const s = JSON.stringify(['lista', f.pcActivo, f.aviso, new Date().toDateString(), xs.map(({ p, ...x }) => [x, p?._logo])]);
+    const q = document.getElementById('mm-buscar')?.value || '';
+    const s = JSON.stringify(['lista', q, f.pcActivo, f.aviso, new Date().toDateString(), xs.map(({ p, ...x }) => [x, p?._logo])]);
     if (s === firma && document.getElementById('mm-chats')) return;
     firma = s; montado = null;
     if (!document.getElementById('mm-chats')) {
       cuerpo.replaceChildren(h('section', { class: 'mama-movil mm-chat mm-lista' },
         h('header', { class: 'mm-cab' }, h('div', { class: 'mm-quien' }, h('h2', {}, 'Mama'), h('p', { id: 'mm-linea', role: 'status' }, '')),
           h('button', { class: 'btn mm-hablar', type: 'button', id: 'mm-hablar', onclick: () => hablar(true) }, 'Hablar')),
-        h('div', { id: 'mm-estado' }), h('nav', { id: 'mm-chats', 'aria-label': 'Chats con Mama' })));
+        h('div', { id: 'mm-estado' }),
+        h('input', { type: 'search', id: 'mm-buscar', placeholder: 'Buscar proyecto…', 'aria-label': 'Buscar un proyecto o una conversación', maxlength: '120', autocomplete: 'off', enterkeyhint: 'search',
+          oninput: () => pintar(), onkeydown: (e) => { if (e.key === 'Enter' && e.target.value.trim()) document.querySelector('#mm-chats .m-fila')?.click(); } }),
+        h('nav', { id: 'mm-chats', 'aria-label': 'Chats con Mama' })));
     }
     document.getElementById('mm-linea').textContent = f.pcActivo === false ? 'El PC está apagado' : 'en línea';
     document.getElementById('mm-estado').replaceChildren(aviso || '');
-    document.getElementById('mm-chats').replaceChildren(...pintarChats(xs, { abrir: abrirChat, nueva: () => abrirChat('nuevo'), logo }));
+    document.getElementById('mm-chats').replaceChildren(...pintarChats(xs, { abrir: abrirChat, nueva: () => abrirChat('nuevo'), logo, q }));
   }
   const diaTexto = (iso) => { const d = new Date(iso), c = (x) => x.toDateString(); return c(d) === c(new Date()) ? 'Hoy' : c(d) === c(new Date(Date.now() - 86_400_000)) ? 'Ayer' : d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }); };
   /** Avisos del sistema: una línea discreta; si es largo, se abre al tocar. */

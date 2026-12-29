@@ -1750,7 +1750,8 @@ body:has(#p-mama:not([hidden])) .mama-fab { display: none; }
 .m-nuevos { justify-self: end; min-width: 24px; padding: 2px 7px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; text-align: center; }
 .m-otras { padding: 12px 0 16px; } .m-otras h3 { margin: 0 12px 4px; font-size: 14px; color: var(--ink-2); } .m-otras > .btn { min-height: 44px; margin: 8px 12px 0; }
 .mama-chats { position: sticky; top: calc(var(--appbar-h, 0px) + 10px); max-height: calc(100dvh - 190px - var(--aviso-h, 0px)); overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
-.mama-chats input[type=search] { display: block; width: calc(100% - 20px); box-sizing: border-box; margin: 10px; min-height: 40px; } .mama-chats #m-resultados { padding: 0 10px 10px; }
+.mama-chats input[type=search] { display: block; width: calc(100% - 20px); box-sizing: border-box; margin: 10px; min-height: 40px; } .mama-chats #m-resultados { padding: 0 10px 10px; } #m-resultados h3 { margin: 8px 2px 4px; font-size: 14px; color: var(--ink-2); }
+#mm-buscar { display: block; width: calc(100% - 24px); box-sizing: border-box; min-height: 46px; margin: 10px 12px; padding: 0 18px; border-radius: 23px; font-size: 17px; } .m-nada { margin: 0; padding: 18px 14px; color: var(--ink-2); overflow-wrap: anywhere; }
 .mama-chat-cab { display: flex; align-items: center; gap: 10px; } .mama-chat-cab h2 { margin: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mama-chat-cab .m-ico { width: 40px; height: 40px; font-size: 17px; }
 .mama-panel .mama-chats, .mama-panel .mama-chat-cab, .mama-panel .mm-volver { display: none; }
 @media (max-width: 1180px) { .mama-chats { position: static; } .mama-side { grid-column: 1 / -1; } }

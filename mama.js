@@ -44,7 +44,7 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
   // §7.3: conversación abierta (undefined = la última; 'nuevo' = aún sin primer mensaje), búsqueda y mensaje hallado a resaltar.
   // 29-12: 0 = General, el id de un proyecto = su chat, número = conversación suelta.
   const borradores = new Map(); // lo que se quedó a medio escribir en cada chat
-  let hilo, busq = null, buscando = null, hallado = null;
+  let hilo, q = '', busq = null, buscando = null, hallado = null;
   let enCurso = null; // T36: el mensaje que se está enviando (se ve ya y sobrevive a un repintado del sondeo)
   // T38: memoria privada (sólo en el PC). Se relee cuando cambia la conversación, no en cada sondeo.
   let mem = null, memDe = null;
@@ -206,7 +206,7 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
     if (abierta && hilo !== undefined && hilo !== 'nuevo') vistos.marcar(hilo, v?.hilos?.find((x) => x.id === hilo)?.ultimo);
     const chats = listaChats(proyectos(), v?.hilos || [], vistos.leer());
     const este = hilo === 'nuevo' ? { id: 'nuevo', nombre: 'Conversación nueva' } : chats.find((x) => x.id === hilo) || { id: hilo, nombre: 'Conversación' };
-    const s = JSON.stringify([hilo, chats.map(({ p, ...x }) => [x, p?._logo]), busq, hallado, enviando, v?.mensajes?.length, v?.mensajes?.at(-1)?.id, v?.pensando, v?.ordenes?.map((o) => [o.id, o.trabajo_estado, o.estado_encargo, o.seguimiento?.actualizado]), v?.uso, v?.panel, canal, v?.plan, simulacion, ocupado, mem, [...memFichas]]);
+    const s = JSON.stringify([hilo, q, chats.map(({ p, ...x }) => [x, p?._logo]), busq, hallado, enviando, v?.mensajes?.length, v?.mensajes?.at(-1)?.id, v?.pensando, v?.ordenes?.map((o) => [o.id, o.trabajo_estado, o.estado_encargo, o.seguimiento?.actualizado]), v?.uso, v?.panel, canal, v?.plan, simulacion, ocupado, mem, [...memFichas]]);
     if (s === sig) return;
     sig = s;
     const ms = hilo === 'nuevo' ? [] : v?.mensajes || [];
@@ -243,14 +243,14 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
     const frases = ['m-frase', 'm-frase2'].map((id) => document.getElementById(id)?.value || ''); // una repintada no borra lo tecleado
     const copiaAbierta = document.getElementById('m-mem-copia')?.open || false;
     const yChats = b.querySelector('.mama-chats')?.scrollTop || 0;
-    const qBusca = document.getElementById('m-buscar')?.value || '', focoBusca = document.activeElement?.id === 'm-buscar';
+    const ibv = document.getElementById('m-buscar'), focoBusca = ibv && document.activeElement === ibv ? [ibv.selectionStart, ibv.selectionEnd] : null;
     b.replaceChildren(h('div', { class: 'mama-grid' }, columnaChats(chats), h('section', { class: 'mama-chat', 'aria-label': 'Conversación' },
       h('header', { class: 'mama-chat-cab' }, iconoChat(este, logo), h('h2', { id: 'm-hilo-titulo' }, este.nombre)), pendientes(v?.panel), lista, form),
       h('div', { class: 'mama-side' }, panelTareas.el, tarjetaPlan(), tarjetaReglas(), tarjetaMovil(), ...tarjetas(v?.panel), tarjetaMemoria(), encargos)));
     ['m-frase', 'm-frase2'].forEach((id, i) => { const el = document.getElementById(id); if (el) el.value = frases[i]; });
     const dc = document.getElementById('m-mem-copia'); if (dc && copiaAbierta) dc.open = true;
     b.querySelector('.mama-chats').scrollTop = yChats;
-    const ib = document.getElementById('m-buscar'); if (ib) { ib.value = qBusca; if (focoBusca) ib.focus({ preventScroll: true }); }
+    const ib = document.getElementById('m-buscar'); if (ib) { ib.value = q; if (focoBusca) { ib.focus({ preventScroll: true }); ib.setSelectionRange(...focoBusca); } }
     const ta = document.getElementById('m-text');
     ta.value = borrador;
     if (foco) ta.focus({ preventScroll: true });
@@ -265,11 +265,13 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
   // 29-12: la columna de chats, la MISMA lista que en el móvil; la búsqueda mira en todos.
   function columnaChats(chats) {
     return h('nav', { class: 'mama-chats', 'aria-label': 'Chats con Mama' },
-      h('input', { type: 'search', id: 'm-buscar', placeholder: 'Buscar en todos los chats…', 'aria-label': 'Buscar en las conversaciones con Mama', maxlength: '120', oninput: buscarLuego }),
-      ...(busq ? [h('div', { id: 'm-resultados', role: 'status' }, busq.resultados.length
+      h('input', { type: 'search', id: 'm-buscar', placeholder: 'Buscar proyecto o mensaje…', 'aria-label': 'Buscar un proyecto o un mensaje en los chats con Mama', maxlength: '120', autocomplete: 'off', oninput: buscarLuego,
+        onkeydown: (e) => { if (e.key === 'Enter' && q.trim()) document.querySelector('.mama-chats .m-fila')?.click(); } }),
+      ...pintarChats(chats, { abrir: (id) => { clearTimeout(buscando); q = ''; busq = null; abrirHilo(id); }, nueva: nuevaConversacion, logo, actual: hilo, q }),
+      busq ? h('div', { id: 'm-resultados', role: 'status' }, h('h3', {}, 'En los mensajes'), busq.resultados.length
         ? h('ul', { class: 'side-list' }, busq.resultados.map((r) => h('li', {}, h('button', { class: 'btn small', type: 'button', 'data-hallado': r.id, onclick: () => abrirHilo(r.hilo, r.id) },
           r.titulo || 'Conversación'), h('p', { class: 'muted small' }, `${fecha(r.at)} · ${r.fragmento}`))))
-        : h('p', { class: 'muted small' }, `Nada con «${busq.q}».`))] : pintarChats(chats, { abrir: abrirHilo, nueva: nuevaConversacion, logo, actual: hilo })));
+        : h('p', { class: 'muted small' }, `Nada con «${busq.q}».`)) : null);
   }
   /** Cambia de chat; lo que se estaba escribiendo se queda en el suyo. */
   function cambiarA(id) {
@@ -282,10 +284,12 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
   function nuevaConversacion() { cambiarA('nuevo'); paint(); document.getElementById('m-text')?.focus(); }
   function buscarLuego(e) {
     clearTimeout(buscando);
-    const q = e.target.value.trim();
-    if (q.length < 2) { if (busq) { busq = null; sig = ''; paint(); } return; }
+    q = e.target.value; busq = null; paint(); // los proyectos, al momento; los mensajes, cuando contesta el PC
+    const pedido = q.trim();
+    if (pedido.length < 2) return;
     buscando = setTimeout(async () => {
-      const r = await api.cmd('mama.buscar', { q });
+      const r = await api.cmd('mama.buscar', { q: pedido });
+      if (q.trim() !== pedido) return;
       if (!r?.ok) { toast(r?.error || 'No se pudo buscar', 'bad'); return; }
       busq = r.data; sig = ''; paint();
     }, 250);

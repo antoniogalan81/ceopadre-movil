@@ -1080,12 +1080,14 @@ details.z-projects[open] > summary { margin-bottom: 12px; }
 .tabbar { grid-template-columns: repeat(6, 1fr); }
 
 /* MAMA (T9): conversación + encargos; en el móvil una columna. */
-.mama-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+.mama-grid { display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+@media (max-width: 1180px) { .mama-grid { grid-template-columns: 260px minmax(0, 1fr); } }
 .mama-chat { display: flex; flex-direction: column; gap: 8px; min-height: 60vh; max-height: calc(100dvh - 190px - var(--aviso-h, 0px)); }
 .mama-msgs { min-height: 240px; border: 1px solid var(--line); border-radius: 14px; padding: 10px; background: var(--paper); }
 .msg.yo .m-at { color: color-mix(in oklch, #fff 75%, transparent); text-align: right; margin-top: 4px; }
 .msg.yo .m-envio { color: color-mix(in oklch, #fff 85%, transparent); }
 .msg.yo .m-envio.bad { color: #ffd2cc; }
+.mama-msgs .msg-r { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mama-orden + .mama-orden { margin-top: 8px; }
 .mama-orden p { margin: 2px 0 0; }
 .mama-aviso { max-width: 560px; }
@@ -1648,12 +1650,6 @@ body:has(#p-mama:not([hidden])) .ceo-fab { display: none; }
 .mm-cab img { border-radius: 50%; }
 .mm-quien { flex: 1; min-width: 0; } .mm-quien h2 { margin: 0; font-size: 19px; line-height: 1.2; color: inherit; } .mm-quien p { margin: 0; font-size: 14px; color: var(--bar-ink-2); }
 .mm-cab .mm-hablar { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--bar-ink); color: oklch(0.25 0.05 240); font-weight: 700; }
-.mm-menu { position: relative; }
-.mm-menu summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; font-size: 26px; line-height: 1; cursor: pointer; border-radius: 50%; }
-.mm-menu summary::-webkit-details-marker { display: none; }
-.mm-menu-caja { position: absolute; right: 0; top: 48px; width: min(300px, calc(100vw - 24px)); max-height: 60dvh; overflow-y: auto; display: grid; padding: 6px; border-radius: 14px; background: var(--paper); box-shadow: 0 12px 40px -8px oklch(0.2 0.05 240 / .5); }
-.mm-menu-caja .btn { min-height: 48px; border: 0; box-shadow: none; background: none; color: var(--ink); text-align: left; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mm-menu-caja .btn.actual { font-weight: 800; background: var(--bg); }
 #mm-estado:not(:empty) { padding: 0 14px; }
 .mm-chat .mama-msgs { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; border: 0; border-radius: 0; background: none; padding: 12px; }
 .mm-chat .msg { max-width: 84%; margin: 0; padding: 9px 13px; border: 0; border-radius: 18px; font-size: 17px; line-height: 1.4; }
@@ -1741,16 +1737,29 @@ body:has(#p-mama:not([hidden])) .mama-fab { display: none; }
 .mama-panel .mama-msgs { flex: 1; min-height: 120px; max-height: none; overflow-y: auto; }
 .msg.yo .m-ctx { color: color-mix(in oklch, #fff 85%, transparent); font-style: italic; text-align: right; margin-top: 2px; }
 .mama-panel .mama-movil > h2 { display: none; } /* el panel ya lleva la cabecera de Mama */
-/* §7.3 conversaciones de MAMA: barra compacta encima del chat; la lista y la búsqueda plegadas */
 .mama-chat { min-width: 0; } /* el título largo de una conversación no ensancha la columna en el móvil */
-.mama-hilos { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
-.mama-hilos details { flex: 1; min-width: 0; }
-.mama-hilos summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mama-hilos input[type=search] { width: 100%; box-sizing: border-box; margin: 6px 0; min-height: 36px; }
-.mama-hilos .side-list { max-height: 40dvh; overflow-y: auto; }
-.mama-hilos .side-list .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 29-12 · CHATS como en WhatsApp: icono, nombre, lo último, la hora y cuántos sin leer. La misma fila en PC y móvil. */
+.m-chats { list-style: none; margin: 0; padding: 0; }
+.m-fila { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; width: 100%; min-height: 72px; padding: 9px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.m-fila:hover { background: color-mix(in oklch, var(--ink) 5%, transparent); } .m-fila:active, .m-fila.actual { background: color-mix(in oklch, var(--accent) 13%, transparent); }
+.m-fila:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.logo.m-ico { width: 52px; height: 52px; border-radius: 50%; font-size: 21px; } .m-fila .m-ico { grid-row: 1 / 3; }
+.m-fila-n { align-self: end; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-fila-h { align-self: end; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; } .m-fila-h.con { color: var(--accent); font-weight: 700; }
+.m-fila-p { grid-column: 2; align-self: start; font-size: 15px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-nuevos { justify-self: end; min-width: 24px; padding: 2px 7px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; text-align: center; }
+.m-otras { padding: 12px 0 16px; } .m-otras h3 { margin: 0 12px 4px; font-size: 14px; color: var(--ink-2); } .m-otras > .btn { min-height: 44px; margin: 8px 12px 0; }
+.mama-chats { position: sticky; top: calc(var(--appbar-h, 0px) + 10px); max-height: calc(100dvh - 190px - var(--aviso-h, 0px)); overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.mama-chats input[type=search] { display: block; width: calc(100% - 20px); box-sizing: border-box; margin: 10px; min-height: 40px; } .mama-chats #m-resultados { padding: 0 10px 10px; }
+.mama-chat-cab { display: flex; align-items: center; gap: 10px; } .mama-chat-cab h2 { margin: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mama-chat-cab .m-ico { width: 40px; height: 40px; font-size: 17px; }
+.mama-panel .mama-chats, .mama-panel .mama-chat-cab, .mama-panel .mm-volver { display: none; }
+@media (max-width: 1180px) { .mama-chats { position: static; } .mama-side { grid-column: 1 / -1; } }
+@media (max-width: 860px) { .mama-chats { max-height: 38dvh; } }
+.mm-lista #mm-chats { background: var(--paper); flex: 1; } .mm-lista .m-fila { padding: 9px 14px; }
+.mm-volver { flex: none; width: 44px; height: 44px; margin: 0 -6px 0 -8px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 26px; line-height: 1; cursor: pointer; }
+.mm-volver:focus-visible { outline: 3px solid #fff; } .mm-cab .m-ico { width: 44px; height: 44px; font-size: 18px; }
+.mm-quien h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg.m-hallado { outline: 2px solid var(--accent, #2b6cb0); outline-offset: 2px; }
-@media (max-width: 520px) { .mama-hilos summary .muted { display: none; } }
 
 /* F2 · semáforo y últimas acciones: UNA línea cada una (dos como mucho por tarjeta); el texto completo, en el title y en DETALLES. */
 /* .z-need .desk .ln (display:block) pesa más: sin flex, la línea nowrap ensanchaba Dirección a 1310 px en el móvil. */

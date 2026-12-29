@@ -2743,7 +2743,7 @@ async function start() {
   aui ??= autoUi({ api, ask, toast, show, data: () => data, run, viewText: (t, x) => view(t, x), ai, alquileres: () => [...copiaMinis(), ...ALQ.minis(data.proyectos)],
     mensajes: LOCAL ? mensajesUi({ api, toast }) : null }); // MENSAJES (16-11): contactos y memoria, sólo en el PC
   nui ??= negocioUi({ api, ask, toast, show, data: () => data, run, viewText: (t, x) => view(t, x), onChange: () => { goals.at = 0; paintGoals(); }, consultar: (t) => openCeo('general', { pregunta: t }) });
-  mui ??= mamaUi({ api, toast, show, local: LOCAL, encargosMovil: () => data?.encargos || [], juicio: () => data?.juicio || null, disp: datosDispositivo });
+  mui ??= mamaUi({ api, toast, show, local: LOCAL, encargosMovil: () => data?.encargos || [], juicio: () => data?.juicio || null, disp: datosDispositivo, proyectos: () => data?.proyectos || [], logo });
   show('p-list');
   await refresh();
   $('#b-ceo').hidden = false; $('#b-mama-fab').hidden = false;

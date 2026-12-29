@@ -4,7 +4,7 @@
 // (src/mama-canal.js) con el cliente de FocoGravital APP (web/mama-movil.js), emparejado AQUÍ con un código de un solo uso.
 import { h } from './dom.js';
 import { planDia } from './mama-plan.js';
-import { mamaMovil } from './mama-movil.js';
+import { iconoChat, inicial, listaChats, mamaMovil, pintarChats, vistos } from './mama-movil.js';
 import { tareasUi } from './mama-tareas.js';
 import { describir, leer } from './mama-contexto.js';
 import { seguimientoUi } from './tarjeta.js';
@@ -22,7 +22,7 @@ export const ADJ_MAX = 5 * 1024 * 1024;
 const kb = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`); // T36: «1 KB» no se parte
 const chip = (label, tone) => h('span', { class: `a-chip t-${tone}` }, label);
 // T20: qué hizo MAMA con el mensaje o la nota (src/mama.js salidasDe). «Sólo conversación» = no creó nada.
-const SALIDA = { WHATSAPP: ['WhatsApp', 'ok'], MEMORIA: ['Memoria', 'ok'], FICHA: ['Ficha de proyecto', 'ok'], TAREA: ['Tarea propuesta', 'ask'], SEGUIMIENTO: ['Seguimiento', 'work'], DELEGAR: ['Delegación', 'work'], ACCION: ['Acción sobre lo que tienes delante', 'work'], GYM: ['GYM', 'work'], ENTRENADOR: ['Especialista consultado', 'ok'], CONVERSACION: ['Sólo conversación', 'idle'], ERROR: ['No interpretada', 'bad'] };
+const SALIDA = { REPARTO: ['Repartido por proyectos', 'ok'], WHATSAPP: ['WhatsApp', 'ok'], MEMORIA: ['Memoria', 'ok'], FICHA: ['Ficha de proyecto', 'ok'], TAREA: ['Tarea propuesta', 'ask'], SEGUIMIENTO: ['Seguimiento', 'work'], DELEGAR: ['Delegación', 'work'], ACCION: ['Acción sobre lo que tienes delante', 'work'], GYM: ['GYM', 'work'], ENTRENADOR: ['Especialista consultado', 'ok'], CONVERSACION: ['Sólo conversación', 'idle'], ERROR: ['No interpretada', 'bad'] };
 // MEMORIA/FICHA cuentan DATOS anotados (salidasDe cuenta propuestas de memoria), no fichas: «Ficha de proyecto ×2» con dos datos en
 // UNA ficha parecía una ficha duplicada (T38 r11, conv. real #124). El resto cuenta elementos (×n).
 export const etiquetaSalida = (s) => {
@@ -38,10 +38,12 @@ const interpretacion = (m) => {
     i.fuente?.texto ? h('p', { class: 'muted small' }, `Fuente: ${i.fuente.tipo === 'nota' ? 'nota de tu tarea' : 'tu mensaje'} (${i.fuente.texto})`) : null);
 };
 
-export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juicio: estadoJuicio = () => null, disp }) {
+export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juicio: estadoJuicio = () => null, disp, proyectos = () => [], logo = inicial }) {
   let abierta = false, timer = null, sig = '', v = null, enviando = false, canal = null, simulacion = null, ocupado = '';
   let enPanel = false, ctxActual = null; // T-A: panel contextual (misma conversación) y el elemento del que se habla
   // §7.3: conversación abierta (undefined = la última; 'nuevo' = aún sin primer mensaje), búsqueda y mensaje hallado a resaltar.
+  // 29-12: 0 = General, el id de un proyecto = su chat, número = conversación suelta.
+  const borradores = new Map(); // lo que se quedó a medio escribir en cada chat
   let hilo, busq = null, buscando = null, hallado = null;
   let enCurso = null; // T36: el mensaje que se está enviando (se ve ya y sobrevive a un repintado del sondeo)
   // T38: memoria privada (sólo en el PC). Se relee cuando cambia la conversación, no en cada sondeo.
@@ -55,8 +57,10 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
   async function load() {
     juicio.pintar();
     if (!local) { v = null; paint(); return; }
-    const [r, c] = await Promise.all([api.cmd('mama.ver', Number.isInteger(hilo) ? { hilo } : {}), api.cmd('mama.canal.ver', {})]);
+    const pedido = hilo;
+    const [r, c] = await Promise.all([api.cmd('mama.ver', pedido !== undefined && pedido !== 'nuevo' ? { hilo: pedido } : {}), api.cmd('mama.canal.ver', {})]);
     if (!r?.ok) { toast(r?.error || 'No se pudo abrir MAMA', 'bad'); return; }
+    if (hilo !== pedido) return; // cambió de chat mientras llegaba: la carga de ese chat ya va en camino
     v = r.data; canal = c?.ok ? c.data : null;
     if (hilo !== 'nuevo') hilo = v.hilo;
     void panelTareas?.cargar();
@@ -80,7 +84,7 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
     memFichas.set(id, r.data); sig = ''; paint();
   }
   function programar() { clearTimeout(timer); if (abierta) timer = setTimeout(async () => { if (!document.hidden) await load(); programar(); }, v?.pensando ? 1500 : 8000); }
-  function open() { if (enPanel) cerrarPanel(); abierta = true; sig = ''; show('p-mama'); window.scrollTo(0, 0); void load().then(programar); }
+  function open() { if (enPanel) cerrarPanel(); movil?.aLista(); abierta = true; sig = ''; show('p-mama'); window.scrollTo(0, 0); void load().then(programar); }
   function back() { abierta = false; clearTimeout(timer); movil?.parar(); movilVivo = false; show('p-list'); }
 
   // T-A · PANEL CONTEXTUAL: la MISMA conversación (el mismo #m-body, que se traslada) en un panel encima de la pantalla actual,
@@ -92,12 +96,15 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
     const sin = document.getElementById('mp-sin'); if (sin) sin.hidden = !ctxActual;
     if (dlg()) { if (ctxActual) Object.assign(dlg().dataset, { ctxTipo: ctxActual.tipo, ctxId: ctxActual.id || '' }); else { delete dlg().dataset.ctxTipo; delete dlg().dataset.ctxId; } }
   }
+  /** El chat del proyecto que Antonio tiene delante; si no hay proyecto, General. */
+  const chatDe = (ctx) => { const p = ctx && (ctx.proyecto || (ctx.tipo === 'proyecto' ? ctx.id : '')); return (p && proyectos().find((x) => x.id === p || x.nombre === p)?.id) || 0; };
   function panel(ctx = null) {
     const d = dlg(), b = body();
     if (!d || !b) return;
     if (!document.getElementById('p-mama').hidden) { open(); return; } // ya está en Mama: nada que superponer
     ctxActual = ctx;
     pintarCtx();
+    if (local) cambiarA(chatDe(ctx));
     if (!enPanel) { document.getElementById('mp-host').append(b); enPanel = true; sig = ''; movilVivo = false; }
     if (!d.open) d.showModal();
     abierta = true;
@@ -121,6 +128,7 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
     document.body.append(x); x.click(); x.remove();
   }
   // `abrir`: en el PC, el vale del servidor; en la PWA, el archivo cifrado que guarda el propio móvil (web/mama-movil.js).
+  const crearMovil = () => mamaMovil({ toast, burbuja, ADJ_MAX, contexto: () => (enPanel ? ctxActual : null), encargos: encargosMovil, proyectos, logo });
   const adjunto = (m, abrir = abrirAdjunto) => (m.adjunto?.id && !m.adjunto.fallido
     ? h('button', { class: 'btn mama-adj', type: 'button', 'data-adj': m.adjunto.id, onclick: () => abrir(m.adjunto),
       'aria-label': `${m.adjunto.ver ? 'Abrir' : 'Descargar'} ${m.adjunto.nombre || 'archivo'}` }, `📎 ${m.adjunto.nombre || 'archivo'} · ${kb(m.adjunto.bytes || 0)} · ${m.adjunto.ver ? 'Abrir' : 'Descargar'}`)
@@ -171,10 +179,11 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
     if (!f || enviando) return;
     if (f.size > ADJ_MAX) { toast(`«${f.name}» supera 5 MB`, 'bad'); return; }
     if (!f.size) { toast(`«${f.name}» está vacío`, 'bad'); return; }
+    const enChat = hilo === 'nuevo' || hilo === undefined ? 0 : hilo; // el chat abierto al adjuntar
     enviando = true; sig = ''; paint();
     try {
       const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ko(r.error); r.readAsDataURL(f); });
-      const r = await api.cmd('mama.adjuntar', { nombre: f.name, mime: f.type, b64 });
+      const r = await api.cmd('mama.adjuntar', { nombre: f.name, mime: f.type, b64, hilo: enChat });
       if (!r?.ok) { toast(r?.error || 'No se pudo adjuntar', 'bad'); return; }
       toast(r.data.mensaje, 'ok');
     } catch { toast('No se pudo leer el archivo', 'bad'); }
@@ -190,20 +199,23 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
       if (movilVivo) return;
       movilVivo = true;
       // T31: los archivos de la conversación se adjuntan, reciben y abren también aquí (web/mama-movil.js, misma burbuja).
-      movil ??= mamaMovil({ toast, burbuja, ADJ_MAX, contexto: () => (enPanel ? ctxActual : null), encargos: encargosMovil });
-      void movil.iniciar(b);
+      movil ??= crearMovil();
+      void movil.iniciar(b, enPanel ? chatDe(ctxActual) : null);
       return;
     }
-    const s = JSON.stringify([hilo, v?.hilos, busq, hallado, enviando, v?.mensajes?.length, v?.mensajes?.at(-1)?.id, v?.pensando, v?.ordenes?.map((o) => [o.id, o.trabajo_estado, o.estado_encargo, o.seguimiento?.actualizado]), v?.uso, v?.panel, canal, v?.plan, simulacion, ocupado, mem, [...memFichas]]);
+    if (abierta && hilo !== undefined && hilo !== 'nuevo') vistos.marcar(hilo, v?.hilos?.find((x) => x.id === hilo)?.ultimo);
+    const chats = listaChats(proyectos(), v?.hilos || [], vistos.leer());
+    const este = hilo === 'nuevo' ? { id: 'nuevo', nombre: 'Conversación nueva' } : chats.find((x) => x.id === hilo) || { id: hilo, nombre: 'Conversación' };
+    const s = JSON.stringify([hilo, chats.map(({ p, ...x }) => [x, p?._logo]), busq, hallado, enviando, v?.mensajes?.length, v?.mensajes?.at(-1)?.id, v?.pensando, v?.ordenes?.map((o) => [o.id, o.trabajo_estado, o.estado_encargo, o.seguimiento?.actualizado]), v?.uso, v?.panel, canal, v?.plan, simulacion, ocupado, mem, [...memFichas]]);
     if (s === sig) return;
     sig = s;
     const ms = hilo === 'nuevo' ? [] : v?.mensajes || [];
     const u = v?.uso || {};
     const lista = h('div', { class: 'ceo-msgs mama-msgs', role: 'log', 'aria-live': 'polite', 'aria-label': 'Conversación con Mama' },
       ms.length || enCurso ? ms.map((m) => { const x = burbuja(m); x.dataset.mid = m.id; if (m.id === hallado) x.classList.add('m-hallado'); return x; })
-        : h('p', { class: 'muted ceo-vacio' }, hilo === 'nuevo' ? 'Conversación nueva: escribe el primer mensaje (su título saldrá de él). Mama recuerda lo de siempre.' : 'Cuéntale a Mama lo que quieras: una novedad, un compromiso o algo para CEOPadre.'),
+        : h('p', { class: 'muted ceo-vacio' }, hilo === 'nuevo' ? 'Conversación nueva: escribe el primer mensaje (su título saldrá de él). Mama recuerda lo de siempre.' : este.p ? `Aquí Mama y tú habláis sólo de ${este.nombre}.` : 'Cuéntale a Mama lo que quieras, aunque mezcles proyectos: ella pone cada cosa en el suyo.'),
       enCurso ? enviandoBurbuja() : null,
-      v?.pensando ? h('div', { class: 'msg ceo pensando', role: 'status' }, h('p', {}, h('span', { class: 'dots', 'aria-hidden': 'true' }, '• • •'), ' Mama está respondiendo…')) : null);
+      v?.pensando && (enCurso || ms.at(-1)?.rol === 'antonio') ? h('div', { class: 'msg ceo pensando', role: 'status' }, h('p', {}, h('span', { class: 'dots', 'aria-hidden': 'true' }, '• • •'), ' Mama está respondiendo…')) : null);
     const form = h('form', { class: 'ceo-form', onsubmit: enviar },
       h('textarea', { id: 'm-text', 'aria-label': 'Mensaje para Mama', rows: '2', maxlength: '4000', placeholder: 'Escribe a Mama…', onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) enviar(e); } }),
       h('input', { type: 'file', id: 'm-file', hidden: true, onchange: adjuntar,
@@ -230,13 +242,14 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
     const borrador = document.getElementById('m-text')?.value || '';
     const frases = ['m-frase', 'm-frase2'].map((id) => document.getElementById(id)?.value || ''); // una repintada no borra lo tecleado
     const copiaAbierta = document.getElementById('m-mem-copia')?.open || false;
-    const hilosAbierto = document.getElementById('m-hilos')?.open || false;
+    const yChats = b.querySelector('.mama-chats')?.scrollTop || 0;
     const qBusca = document.getElementById('m-buscar')?.value || '', focoBusca = document.activeElement?.id === 'm-buscar';
-    b.replaceChildren(h('div', { class: 'mama-grid' }, h('section', { class: 'mama-chat', 'aria-label': 'Conversación' }, barraHilos(), pendientes(v?.panel), lista, form),
+    b.replaceChildren(h('div', { class: 'mama-grid' }, columnaChats(chats), h('section', { class: 'mama-chat', 'aria-label': 'Conversación' },
+      h('header', { class: 'mama-chat-cab' }, iconoChat(este, logo), h('h2', { id: 'm-hilo-titulo' }, este.nombre)), pendientes(v?.panel), lista, form),
       h('div', { class: 'mama-side' }, panelTareas.el, tarjetaPlan(), tarjetaReglas(), tarjetaMovil(), ...tarjetas(v?.panel), tarjetaMemoria(), encargos)));
     ['m-frase', 'm-frase2'].forEach((id, i) => { const el = document.getElementById(id); if (el) el.value = frases[i]; });
     const dc = document.getElementById('m-mem-copia'); if (dc && copiaAbierta) dc.open = true;
-    const dh = document.getElementById('m-hilos'); if (dh && hilosAbierto) dh.open = true;
+    b.querySelector('.mama-chats').scrollTop = yChats;
     const ib = document.getElementById('m-buscar'); if (ib) { ib.value = qBusca; if (focoBusca) ib.focus({ preventScroll: true }); }
     const ta = document.getElementById('m-text');
     ta.value = borrador;
@@ -249,25 +262,24 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
   let bajar = false, nVistos = 0;
 
   // §7.3 · CONVERSACIONES: abrir una antigua, empezar otra y buscar en todas. Títulos y temas los pone el PC (sin clasificar a mano).
-  function barraHilos() {
-    const hs = v?.hilos || [];
-    const titulo = hilo === 'nuevo' ? 'Conversación nueva' : hs.find((x) => x.id === hilo)?.titulo || 'Conversación principal';
-    const grupos = new Map();
-    for (const x of hs) { const g = x.tema || 'General'; grupos.set(g, [...(grupos.get(g) || []), x]); }
-    const fila = (x) => h('li', {}, h('button', { class: `btn small${x.id === hilo ? ' primary' : ''}`, type: 'button', 'data-hilo': x.id,
-      'aria-current': x.id === hilo ? 'true' : null, onclick: () => abrirHilo(x.id) }, x.titulo), ' ', h('span', { class: 'muted small' }, `${x.n} mensajes · ${fecha(x.ultimo)}`));
-    return h('div', { class: 'mama-hilos' },
-      h('details', { id: 'm-hilos' }, h('summary', {}, h('strong', { id: 'm-hilo-titulo' }, titulo), h('span', { class: 'muted small' }, ` · ${hs.length} conversaci${hs.length === 1 ? 'ón' : 'ones'}`)),
-        h('input', { type: 'search', id: 'm-buscar', placeholder: 'Buscar en todas las conversaciones…', 'aria-label': 'Buscar en las conversaciones con Mama', maxlength: '120', oninput: buscarLuego }),
-        busq ? h('div', { id: 'm-resultados', role: 'status' }, busq.resultados.length
-          ? h('ul', { class: 'side-list' }, busq.resultados.map((r) => h('li', {}, h('button', { class: 'btn small', type: 'button', 'data-hallado': r.id, onclick: () => abrirHilo(r.hilo, r.id) },
-            r.titulo || 'Conversación'), h('p', { class: 'muted small' }, `${fecha(r.at)} · ${r.fragmento}`))))
-          : h('p', { class: 'muted small' }, `Nada con «${busq.q}».`)) : null,
-        ...[...grupos].map(([g, xs]) => h('section', { 'aria-label': g }, grupos.size > 1 ? h('h3', { class: 'small' }, g) : null, h('ul', { class: 'side-list m-hilos-lista' }, xs.map(fila))))),
-      h('button', { class: 'btn small', type: 'button', id: 'm-nueva', disabled: hilo === 'nuevo', onclick: nuevaConversacion }, '+ Nueva'));
+  // 29-12: la columna de chats, la MISMA lista que en el móvil; la búsqueda mira en todos.
+  function columnaChats(chats) {
+    return h('nav', { class: 'mama-chats', 'aria-label': 'Chats con Mama' },
+      h('input', { type: 'search', id: 'm-buscar', placeholder: 'Buscar en todos los chats…', 'aria-label': 'Buscar en las conversaciones con Mama', maxlength: '120', oninput: buscarLuego }),
+      ...(busq ? [h('div', { id: 'm-resultados', role: 'status' }, busq.resultados.length
+        ? h('ul', { class: 'side-list' }, busq.resultados.map((r) => h('li', {}, h('button', { class: 'btn small', type: 'button', 'data-hallado': r.id, onclick: () => abrirHilo(r.hilo, r.id) },
+          r.titulo || 'Conversación'), h('p', { class: 'muted small' }, `${fecha(r.at)} · ${r.fragmento}`))))
+        : h('p', { class: 'muted small' }, `Nada con «${busq.q}».`))] : pintarChats(chats, { abrir: abrirHilo, nueva: nuevaConversacion, logo, actual: hilo })));
   }
-  async function abrirHilo(id, msg = null) { document.getElementById('m-hilos')?.removeAttribute('open'); hilo = id; hallado = msg; bajar = !msg; sig = ''; await load(); }
-  function nuevaConversacion() { hilo = 'nuevo'; sig = ''; paint(); document.getElementById('m-text')?.focus(); }
+  /** Cambia de chat; lo que se estaba escribiendo se queda en el suyo. */
+  function cambiarA(id) {
+    if (id === hilo) return;
+    const ta = document.getElementById('m-text');
+    if (ta) { borradores.set(hilo, ta.value); ta.value = borradores.get(id) || ''; }
+    hilo = id; bajar = true; sig = '';
+  }
+  async function abrirHilo(id, msg = null) { cambiarA(id); hallado = msg; bajar = !msg; sig = ''; await load(); }
+  function nuevaConversacion() { cambiarA('nuevo'); paint(); document.getElementById('m-text')?.focus(); }
   function buscarLuego(e) {
     clearTimeout(buscando);
     const q = e.target.value.trim();
@@ -473,7 +485,7 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
   document.getElementById('m-back')?.addEventListener('click', back);
   document.getElementById('mp-cerrar')?.addEventListener('click', cerrarPanel);
   document.getElementById('mp-todo')?.addEventListener('click', () => { cerrarPanel(); document.getElementById('b-mama')?.click(); });
-  document.getElementById('mp-sin')?.addEventListener('click', () => { ctxActual = null; pintarCtx(); document.getElementById('m-text')?.focus(); });
+  document.getElementById('mp-sin')?.addEventListener('click', () => { ctxActual = null; pintarCtx(); if (local) void abrirHilo(0); else movil?.abrirChat(0); document.getElementById('m-text')?.focus(); });
   dlg()?.addEventListener('cancel', (e) => { e.preventDefault(); cerrarPanel(); });
   dlg()?.addEventListener('click', (e) => { if (e.target === dlg()) cerrarPanel(); }); // clic fuera = cerrar (como el resto de paneles)
   // El ELEMENTO con el que Antonio estaba: el último marcado que tocó o enfocó (en la pantalla visible y hace < 10 min).
@@ -530,7 +542,7 @@ export function mamaUi({ api, toast, show, local, encargosMovil = () => [], juic
   async function conMamaMovil(conv) {
     const ids = local || !conv ? [] : conv.mensajes.flatMap((m) => (m.datos?.via === 'MAMA' ? m.datos.mama || [] : []));
     if (!ids.length) return { conv, faltan: 0 };
-    movil ??= mamaMovil({ toast, burbuja, ADJ_MAX, contexto: () => (enPanel ? ctxActual : null), encargos: encargosMovil });
+    movil ??= crearMovil();
     const tx = await movil.textosPc(ids);
     const mensajes = conv.mensajes.map((m) => (m.datos?.via === 'MAMA' && m.datos.mama?.length && m.datos.mama.every((i) => tx[i])
       ? { ...m, texto: [m.rol === 'ceo' ? null : m.texto, ...m.datos.mama.map((i) => tx[i])].filter(Boolean).join('\n\n') } : m));
